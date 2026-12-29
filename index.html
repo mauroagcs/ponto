@@ -104,6 +104,7 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 .dpick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;min-height:0;border:0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 80px);background:#1f2a28;color:#fff;padding:10px 14px;border-radius:12px;display:flex;gap:14px;align-items:center;z-index:20;max-width:92vw;visibility:hidden}
 #toast.show{visibility:visible}
+#toast{touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 #toast button{color:#5eead4;font-weight:700}
 #print{display:none}
 @media print{
@@ -253,13 +254,36 @@ function toast(msg, undo){
   const t = document.getElementById('toast');
   document.getElementById('toastMsg').textContent = msg;
   document.getElementById('toastUndo').style.display = undo ? '' : 'none';
+  t.style.transform = t.style.opacity = '';
   t.classList.add('show'); clearTimeout(toastT);
-  toastT = setTimeout(() => { t.classList.remove('show'); undoSnap = null; }, 6000);
+  toastT = setTimeout(hideToast, undo ? 5000 : 3000);
 }
+function hideToast(){
+  const t = document.getElementById('toast');
+  t.classList.remove('show'); t.style.transform = t.style.opacity = ''; clearTimeout(toastT); undoSnap = null;
+}
+// tocar no aviso fecha; arrastar para qualquer lado também
+(() => {
+  const t = document.getElementById('toast'); let x0 = null, y0 = 0, moved = false;
+  t.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; x0 = e.clientX; y0 = e.clientY; moved = false; t.setPointerCapture(e.pointerId); });
+  t.addEventListener('pointermove', e => {
+    if (x0 == null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) moved = true;
+    t.style.transform = `translate(calc(-50% + ${dx}px), ${dy}px)`;
+    t.style.opacity = String(Math.max(0.2, 1 - Math.hypot(dx, dy) / 150));
+  });
+  t.addEventListener('pointerup', e => {
+    if (x0 == null) return;
+    const d = Math.hypot(e.clientX - x0, e.clientY - y0); x0 = null;
+    if (!moved || d > 30) hideToast(); else t.style.transform = t.style.opacity = '';
+  });
+  t.addEventListener('pointercancel', () => { x0 = null; t.style.transform = t.style.opacity = ''; });
+})();
 document.getElementById('toastUndo').addEventListener('click', () => {
   if (!undoSnap) return;
-  st = migrate(JSON.parse(undoSnap)); undoSnap = null;
-  document.getElementById('toast').classList.remove('show');
+  st = migrate(JSON.parse(undoSnap));
+  hideToast();
   document.querySelectorAll('.ovl').forEach(o => o.remove());   // janela aberta mostraria dados antigos
   save(); render();
 });
