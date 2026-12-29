@@ -167,8 +167,10 @@ function expDay(st, k){
   return escalaDia(st, k).reduce((m, x) => m + shiftMin(x.t), 0);
 }
 function byDay(recs){ const m = {}; for (const r of recs){ const k = dkey(r.s); (m[k] = m[k] || []).push(r); } return m; }
-function dayCalc(st, k, now, recs){
-  const c = st.cfg, mark = st.marks[k] || '';
+// k0 = primeiro dia que conta (com carga semanal, todo dia desde k0 até hoje desconta carga ÷ 7)
+function dayCalc(st, k, now, recs, k0){
+  const c = st.cfg, mark = st.marks[k] || '', sem = c.semanal > 0;
+  if (sem && k0 === undefined) k0 = c.inicio || firstKey(st);
   let worked = 0, night = 0, sob = 0;
   for (const r of recs){
     const e = recEnd(r, now), m = (e - r.s) / MIN;
@@ -177,25 +179,43 @@ function dayCalc(st, k, now, recs){
   const ficta = c.ficta ? night / 7 : 0;          // 52min30s noturnos valem 1h → +1/7
   worked += ficta;
   const wd = wday(k);
-  const has = recs.length > 0 || !!mark;
-  let exp = (mark === 'feriado' || mark === 'ferias' || mark === 'fjust') ? 0 : expDay(st, k);
+  const has = recs.length > 0 || !!mark || (sem && !!k0 && k0 <= k && k <= dkey(now));
+  // com carga semanal, feriado não abate a carga (plantão em feriado é trabalho normal); férias e atestado abatem
+  const folga = mark === 'ferias' || mark === 'fjust' || (!sem && mark === 'feriado');
+  let exp = folga ? 0 : sem ? c.semanal / 7 : expDay(st, k);
   if (!has) exp = 0;
   let bal = worked - exp;
-  if (Math.abs(bal) <= c.tol) bal = 0;            // tolerância diária
-  const ext = Math.max(0, bal);
+  if (!sem && Math.abs(bal) <= c.tol) bal = 0;    // tolerância diária (não se aplica à carga semanal)
+  const ext = sem ? 0 : Math.max(0, bal);          // com carga semanal a hora extra sai do total do período
   const dobra = wd === 0 || mark === 'feriado' || mark === 'ferias';   // domingo/feriado → HE 100%
-  return { k, mark, worked, night, ficta, sob, exp, bal, he1: dobra ? 0 : ext, he2: dobra ? ext : 0, has, recs };
+  return { k, mark, worked, night, ficta, sob, exp, bal, he1: dobra ? 0 : ext, he2: dobra ? ext : 0, wdobra: dobra ? worked : 0, has, recs };
 }
-const SUMF = ['worked','night','ficta','sob','exp','bal','he1','he2'];
+const SUMF = ['worked','night','ficta','sob','exp','bal','he1','he2','wdobra'];
 function rangeCalc(st, k1, k2, now){
-  const idx = byDay(st.recs), tot = { days: [] };
+  const idx = byDay(st.recs), tot = { days: [] }, k0 = st.cfg.inicio || firstKey(st);
   for (const f of SUMF) tot[f] = 0;
   for (let k = k1; k <= k2; k = addDays(k, 1)){
-    const d = dayCalc(st, k, now, idx[k] || []);
+    const d = dayCalc(st, k, now, idx[k] || [], k0);
     tot.days.push(d);
     if (d.has) for (const f of SUMF) tot[f] += d[f];
   }
+  if (st.cfg.semanal > 0){   // hora extra = o que passou da carga no período; a parte feita em domingo/feriado vai a 100%
+    const ext = Math.max(0, tot.bal); tot.he2 = Math.min(ext, tot.wdobra); tot.he1 = ext - tot.he2;
+  }
   return tot;
+}
+// carga da semana de domingo k1 a sábado: férias e atestado abatem 1/7 por dia
+function cargaSemana(st, k1){
+  let n = 0;
+  for (let i = 0; i < 7; i++){ const m = st.marks[addDays(k1, i)]; if (m === 'ferias' || m === 'fjust') n++; }
+  return st.cfg.semanal * (7 - n) / 7;
+}
+// minutos noturnos de um plantão da escala no dia k
+function shiftNight(k, t){ const s = kdate(k).getTime() + toMin(t.ini) * MIN; return nightMin(s, s + shiftMin(t) * MIN); }
+// valor da hora = salário ÷ (horas semanais × 5), como a CLT faz para o mensalista
+function valorHora(c){
+  const w = c.semanal > 0 ? c.semanal : c.modo === 'fixa' ? c.sched.reduce((a, b) => a + b, 0) : 0;
+  return c.salario > 0 && w > 0 ? c.salario / (w / 60 * 5) : 0;
 }
 function firstKey(st){
   let m = null;
@@ -224,7 +244,7 @@ function fmt(min, sign){
 // CORE END
 
 const KEY = 'meuponto.v1';
-const DEF_CFG = { nome:'', sched:[0,480,480,480,480,480,0], tol:10, he1:50, he2:100, ficta:false, inicio:'', modo:'fixa' };
+const DEF_CFG = { nome:'', sched:[0,480,480,480,480,480,0], tol:10, he1:50, he2:100, ficta:false, inicio:'', modo:'fixa', semanal:0, comp:'banco', salario:0, adn:20 };
 const DEF_TURNOS = [{ id:'d', nome:'Diurno', ini:'07:00', fim:'19:00' }, { id:'n', nome:'Noturno', ini:'19:00', fim:'07:00' },
                     { id:'m', nome:'Manhã', ini:'07:00', fim:'13:00' }, { id:'t', nome:'Tarde', ini:'13:00', fim:'19:00' }];
 const CORES = ['#0f766e', '#4f46e5', '#d97706', '#db2777', '#2563eb', '#65a30d', '#9333ea', '#dc2626'];
@@ -293,6 +313,13 @@ document.getElementById('toastUndo').addEventListener('click', () => {
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const now = () => Date.now();
+const brl = v => v.toLocaleString('pt-BR', { style:'currency', currency:'BRL' });
+// aceita "12000", "12.000", "12.000,50", "12000,50", "R$ 12.000"
+const parseBRL = t => { t = String(t).replace(/[R$\s]/g, ''); if (!t) return 0;
+  if (t.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '').replace(',', '.');
+  const v = Number(t); return isFinite(v) && v >= 0 ? v : NaN; };
+const isHE = () => st.cfg.comp === 'he';
+const adnValor = (nightMin, vh) => nightMin / 60 * vh * st.cfg.adn / 100;
 const floorMin = ms => Math.floor(ms / MIN) * MIN;
 const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const sgn = v => v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '';
@@ -322,9 +349,11 @@ function viewDia(){
   const status = w ? 'Trabalhando desde ' + hm(w.s) + (dkey(w.s) !== dkey(t) ? ' de ontem' : '') + ' · ' + fmt((t - w.s) / MIN)
                : s ? 'Em sobreaviso desde ' + hm(s.s) : 'Fora do trabalho';
   const recs = d.recs.slice().sort((a, b) => a.s - b.s);
-  const ex = [];
-  if (d.he1 > 0.5) ex.push('HE ' + st.cfg.he1 + '%: ' + fmt(d.he1));
-  if (d.he2 > 0.5) ex.push('HE ' + st.cfg.he2 + '%: ' + fmt(d.he2));
+  const ex = [], sem = st.cfg.semanal > 0;
+  if (isHE() && d.he1 > 0.5) ex.push('HE ' + st.cfg.he1 + '%: ' + fmt(d.he1));
+  if (isHE() && d.he2 > 0.5) ex.push('HE ' + st.cfg.he2 + '%: ' + fmt(d.he2));
+  let wk = null;
+  if (sem){ const k1 = addDays(ui.day, -wday(ui.day)); wk = { worked: rangeCalc(st, k1, addDays(k1, 6), t).worked, carga: cargaSemana(st, k1) }; }
   if (d.night > 0.5) ex.push('Noturno: ' + fmt(d.night) + (st.cfg.ficta ? ' (+' + fmt(d.ficta) + ' hora ficta)' : ''));
   if (d.sob > 0.5) ex.push('Sobreaviso: ' + fmt(d.sob));
   return `<h1>Meu Ponto</h1>
@@ -333,7 +362,7 @@ function viewDia(){
     <div class="status" id="status">${esc(status)}</div>
     <button class="punch ${w ? 'out' : ''}" data-act="punch">${w ? 'Registrar saída' : 'Registrar entrada'}</button>
     <button class="ghost ${s ? 'on' : ''}" data-act="sob">${s ? 'Encerrar sobreaviso' : 'Iniciar sobreaviso'}</button>
-    <div class="banco"><span>Banco de horas</span><b class="${sgn(b)}">${fmt(b, true)}</b></div>
+    <div class="banco"><span>${isHE() ? 'Saldo de horas' : 'Banco de horas'}</span><b class="${sgn(b)}">${fmt(b, true)}</b></div>
   </section>
   <section class="card">
     <div class="nav"><button class="arr" data-act="prevday" aria-label="Dia anterior">‹</button><div class="lbl dpick"><span>${dlabel(ui.day)} ▾</span><input type="date" id="dayPick" value="${ui.day}" aria-label="Escolher data"></div><button class="arr" data-act="nextday" aria-label="Próximo dia">›</button></div>
@@ -341,9 +370,12 @@ function viewDia(){
     ${st.cfg.modo === 'escala' ? `<div class="esc">${(es => es.length ? 'Escala: ' + es.map(({ t }) => esc(t.nome) + ' ' + t.ini + '–' + t.fim).join(' + ') : 'Sem plantão na escala')(escalaDia(st, ui.day))}</div>` : ''}
     <div class="trio">
       <div><small>Trabalhado</small><b>${fmt(d.worked)}</b></div>
-      <div><small>Previsto</small><b>${fmt(d.has ? d.exp : expDay(st, ui.day))}</b></div>
-      <div><small>Saldo</small><b class="${sgn(d.bal)}">${d.has ? fmt(d.bal, true) : '—'}</b></div>
+      ${sem ? `<div><small>Na escala</small><b>${fmt(expDay(st, ui.day))}</b></div>
+      <div><small>Semana · de ${fmt(wk.carga)}</small><b>${fmt(wk.worked)}</b></div>`
+      : `<div><small>Previsto</small><b>${fmt(d.has ? d.exp : expDay(st, ui.day))}</b></div>
+      <div><small>Saldo</small><b class="${sgn(d.bal)}">${d.has ? fmt(d.bal, true) : '—'}</b></div>`}
     </div>
+    ${sem ? `<div class="esc">Semana de domingo a sábado: ${wk.worked < wk.carga - 0.5 ? 'faltam ' + fmt(wk.carga - wk.worked) : wk.worked > wk.carga + 0.5 ? '<b class="pos">' + fmt(wk.worked - wk.carga, true) + '</b> além da carga' : 'carga cumprida'}</div>` : ''}
     ${ex.length ? `<div class="extras">${ex.map(esc).join(' · ')}</div>` : ''}
     <ul class="recs">${recs.length ? recs.map(r => `<li data-act="edit" data-id="${r.id}">
         <span>${hm(r.s)} → ${r.e == null ? '<i>em andamento</i>' : hm(r.e) + (dkey(r.e) !== dkey(r.s) ? ' (+1)' : '')}${r.t === 's' ? '<span class="tag">sobreaviso</span>' : ''}${r.n ? `<br><span class="note">${esc(r.n)}</span>` : ''}</span>
@@ -366,14 +398,21 @@ function rangeLabel(k1, k2){
   return f(k1) + ' a ' + f(k2) + '/' + kdate(k2).getFullYear();
 }
 function summaryLines(r){
-  const c = st.cfg;
-  return [['Trabalhado', fmt(r.worked)], ['Previsto', fmt(r.exp)], ['Hora extra ' + c.he1 + '%', fmt(r.he1)], ['Hora extra ' + c.he2 + '% (dom./feriado)', fmt(r.he2)],
-          ['Noturno (22h–5h)', fmt(r.night) + (c.ficta ? ' · ficta +' + fmt(r.ficta) : '')], ['Sobreaviso', fmt(r.sob) + (r.sob > 0.5 ? ' · equivale a ' + fmt(r.sob / 3) : '')]];
+  const c = st.cfg, vh = valorHora(c), L = [['Trabalhado', fmt(r.worked)], [c.semanal > 0 ? 'Carga do período' : 'Previsto', fmt(r.exp)]];
+  if (isHE()) L.push(['Hora extra ' + c.he1 + '%', fmt(r.he1)], ['Hora extra ' + c.he2 + '% (dom./feriado)', fmt(r.he2)]);
+  L.push(['Horas noturnas (22h–5h)', fmt(r.night) + (c.ficta ? ' · ficta +' + fmt(r.ficta) : '')]);
+  if (r.sob > 0.5) L.push(['Sobreaviso', fmt(r.sob) + ' · equivale a ' + fmt(r.sob / 3)]);
+  if (vh){
+    L.push(['Valor da hora', brl(vh)], ['Adicional noturno (' + c.adn + '%)', brl(adnValor(r.night + r.ficta, vh))]);
+    if (isHE()) L.push(['Valor das horas extras', brl(r.he1 / 60 * vh * (1 + c.he1 / 100) + r.he2 / 60 * vh * (1 + c.he2 / 100))]);
+  }
+  return L;
 }
+const showDay = d => d.recs.length > 0 || !!d.mark;   // na lista: dias com registro ou marcação
 function dayBatidas(d){ return d.recs.slice().sort((a, b) => a.s - b.s).map(r => hm(r.s) + '–' + (r.e == null ? '…' : hm(r.e)) + (r.t === 's' ? ' (SA)' : '')).join(', '); }
 function viewRel(){
   const [k1, k2] = relRange(), r = rangeCalc(st, k1, k2, now());
-  const days = r.days.filter(d => d.has);
+  const days = r.days.filter(showDay);
   return `<h1>Relatório</h1>
   <div class="seg">${[['semana','Semana'],['mes','Mês'],['periodo','Período']].map(([v, l]) => `<button data-act="mode" data-v="${v}" class="${ui.relMode === v ? 'on' : ''}">${l}</button>`).join('')}</div>
   ${ui.relMode === 'periodo' ? `<div class="row" style="margin-bottom:10px"><input type="date" id="p1" value="${k1}"><input type="date" id="p2" value="${k2}"></div>`
@@ -388,24 +427,40 @@ function viewRel(){
   </section>`;
 }
 function viewCfg(){
-  const c = st.cfg;
+  const c = st.cfg, sem = c.semanal > 0, vh = valorHora(c);
   return `<h1>Ajustes</h1>
   <section class="card">
     <b>Horas previstas</b>
+    <label class="f" for="semanal">Carga horária semanal (horas)</label>
+    <input id="semanal" inputmode="decimal" placeholder="Ex.: 24, 40, 44" value="${sem ? fmt(c.semanal).replace('h', ':').replace(':00', '') : ''}" autocomplete="off">
+    <p class="hint">${sem ? 'O saldo é pela semana, de domingo a sábado: cada dia desconta ' + fmt(c.semanal / 7) + ' (' + fmt(c.semanal).replace('h00', 'h') + ' ÷ 7) e no fim da semana fica só o que passou ou faltou da carga. A jornada ou escala abaixo serve para organizar os plantões e prever o noturno.'
+      : 'Em branco: o saldo é dia a dia, pelo previsto abaixo.'}</p>
     <div class="seg" style="margin-top:8px">${[['fixa','Jornada fixa'],['escala','Escala de plantões']].map(([v, l]) => `<button data-act="modo" data-v="${v}" class="${c.modo === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${c.modo === 'escala' ? `<p class="hint">O previsto de cada dia vem do calendário abaixo.</p>` : `
+    ${c.modo === 'escala' ? `<p class="hint">${sem ? 'Os plantões' : 'O previsto de cada dia'} vem do calendário abaixo.</p>` : `
     <p class="hint">Horas esperadas em cada dia (ex.: 8, 8:30, 12, 24). Deixe 0 nos dias de folga.</p>
     <div class="wk" style="margin-top:8px">${WD.map((n, i) => `<div><label for="s${i}">${n}</label><input id="s${i}" data-sched="${i}" value="${c.sched[i] ? fmt(c.sched[i]).replace('h', ':') : '0'}" autocomplete="off"></div>`).join('')}</div>`}
-    <label class="f" for="tol">Tolerância diária (minutos)</label>
+    ${sem ? '' : `<label class="f" for="tol">Tolerância diária (minutos)</label>
     <input id="tol" type="number" inputmode="numeric" min="0" max="60" value="${c.tol}">
-    <p class="hint">Diferenças de até esse valor no dia não entram no banco (a CLT usa 10 min).</p>
+    <p class="hint">Diferenças de até esse valor no dia não entram no banco (a CLT usa 10 min).</p>`}
   </section>
   ${c.modo === 'escala' ? viewEscala() : ''}
   <section class="card">
-    <b>Regras de cálculo</b>
-    <div class="row"><div><label class="f" for="he1">Hora extra comum (%)</label><input id="he1" type="number" inputmode="numeric" value="${c.he1}"></div>
-    <div><label class="f" for="he2">Domingo/feriado (%)</label><input id="he2" type="number" inputmode="numeric" value="${c.he2}"></div></div>
-    <label class="chk"><input type="checkbox" id="ficta" ${c.ficta ? 'checked' : ''}> Aplicar hora ficta noturna (52min30s = 1h) no saldo</label>
+    <b>Horas a mais</b>
+    <div class="seg" style="margin-top:8px">${[['banco','Faço banco de horas'],['he','Recebo hora extra']].map(([v, l]) => `<button data-act="comp" data-v="${v}" class="${c.comp === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${isHE() ? `<div class="row"><div><label class="f" for="he1">Hora extra comum (%)</label><input id="he1" type="number" inputmode="numeric" value="${c.he1}"></div>
+    <div><label class="f" for="he2">Domingo/feriado (%)</label><input id="he2" type="number" inputmode="numeric" value="${c.he2}"></div></div>`
+    : '<p class="hint">As horas a mais vão para o banco, 1 por 1. As que faltarem descontam dele.</p>'}
+  </section>
+  <section class="card">
+    <b>Salário e adicional noturno</b>
+    <div class="row"><div><label class="f" for="salario">Salário bruto (R$)</label><input id="salario" inputmode="decimal" placeholder="Ex.: 12.000,00" value="${c.salario ? c.salario.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}" autocomplete="off"></div>
+    <div><label class="f" for="adn">Adicional noturno (%)</label><input id="adn" type="number" inputmode="numeric" value="${c.adn}"></div></div>
+    <p class="hint">${vh ? 'Valor da hora: <b>' + brl(vh) + '</b> (salário ÷ ' + fmt((c.semanal || c.sched.reduce((a, b) => a + b, 0)) * 5).replace('h00', 'h') + ' por mês = carga semanal × 5). O adicional noturno aparece no Relatório e na escala.'
+      : c.salario > 0 ? 'Preencha a carga horária semanal para o app calcular o valor da hora.' : 'Opcional. Com o salário, o app calcula o valor da hora e o adicional noturno' + (isHE() ? ' e o valor das horas extras' : '') + '. Fica só neste aparelho.'}</p>
+    <label class="chk"><input type="checkbox" id="ficta" ${c.ficta ? 'checked' : ''}> Aplicar hora ficta noturna (52min30s = 1h), no saldo e no adicional</label>
+  </section>
+  <section class="card">
+    <b>Outros</b>
     <label class="f" for="inicio">Contar banco de horas a partir de</label>
     <input id="inicio" type="date" value="${c.inicio}">
     <p class="hint">Em branco: desde o primeiro registro.</p>
@@ -420,7 +475,9 @@ function viewCfg(){
   </section>
   <details class="card"><summary>Como os cálculos funcionam</summary>
     <p><b>Saldo do dia</b> = trabalhado − previsto. Só contam dias com registro ou com tipo marcado. Dia sem nada não desconta: marque “Falta” se faltou.</p>
-    <p><b>Hora extra</b>: saldo positivo do dia. Em domingo, feriado ou férias vai para o percentual de domingo/feriado.</p>
+    <p><b>Carga semanal</b>: com ela preenchida, cada dia desde o início do banco desconta carga ÷ 7 (24h → 3h26 por dia) e soma o que você trabalhou. Ao fim de cada semana (domingo a sábado) o saldo é exatamente o que passou ou faltou da carga. Férias e atestado abatem 1/7 da carga por dia; feriado não. Mês e período usam a carga proporcional aos dias.</p>
+    <p><b>Hora extra</b> (se você recebe): o que passou do previsto. Com carga semanal, é o que passou da carga no período, e a parte feita em domingo, feriado ou férias vai para o percentual de domingo/feriado. No banco de horas, tudo vai para o banco 1 por 1.</p>
+    <p><b>Valor da hora</b> = salário ÷ (carga semanal × 5), como na CLT (24h → 120h por mês). <b>Adicional noturno</b> = horas entre 22h e 5h × valor da hora × percentual (CLT: 20%; confira o seu contrato ou convenção).</p>
     <p><b>Plantão que vira a noite</b> conta no dia em que começou, tanto o trabalhado quanto o previsto na escala.</p>
     <p><b>Escala</b>: o previsto do dia é a soma dos plantões do calendário. “Tirar só deste dia” vale para uma troca; “Parar de repetir” encerra o plantão semanal dali em diante.</p>
     <p><b>Noturno</b>: horas entre 22h e 5h. Com hora ficta, cada 52min30s noturnos contam 1h (+1/7).</p>
@@ -438,10 +495,11 @@ const todaW = wd => (wd === 0 || wd === 6 ? 'todo ' : 'toda ') + WDL[wd];
 function viewEscala(){
   const ref = ui.calRef || dkey(now()), d0 = kdate(ref), y = d0.getFullYear(), m = d0.getMonth();
   const first = new Date(y, m, 1), nd = new Date(y, m + 1, 0).getDate(), lead = first.getDay(), today = dkey(now());
-  let cells = '<div></div>'.repeat(lead), tot = 0;
+  let cells = '<div></div>'.repeat(lead), tot = 0, noit = 0;
   for (let day = 1; day <= nd; day++){
     const k = dkey(new Date(y, m, day).getTime()), es = escalaDia(st, k);
     tot += es.reduce((a, x) => a + shiftMin(x.t), 0);
+    noit += es.reduce((a, x) => a + shiftNight(k, x.t), 0);
     cells += `<button class="cd ${k === today ? 'hoje' : ''}" data-act="calday" data-k="${k}"><span>${day}</span>${es.map(x => `<i style="background:${cor(x.tid)}">${sig(x.t)}</i>`).join('')}</button>`;
   }
   return `<section class="card">
@@ -454,7 +512,8 @@ function viewEscala(){
     <p class="hint">Toque num dia para pôr ou tirar plantões. Os semanais se repetem sozinhos.</p>
     <div class="nav" style="margin-top:8px"><button class="arr" data-act="calprev" aria-label="Mês anterior">‹</button><div class="lbl">${first.toLocaleDateString('pt-BR', { month:'long', year:'numeric' })}</div><button class="arr" data-act="calnext" aria-label="Próximo mês">›</button></div>
     <div class="cal">${['D','S','T','Q','Q','S','S'].map(x => `<b>${x}</b>`).join('')}${cells}</div>
-    <p class="hint" style="text-align:center;margin-top:8px">Escalado no mês: <b>${fmt(tot)}</b></p>
+    <p class="hint" style="text-align:center;margin-top:8px">Escalado no mês: <b>${fmt(tot)}</b> · noturno (22h–5h): <b>${fmt(noit)}</b>${st.cfg.ficta && noit ? ' (+' + fmt(noit / 7) + ' ficta)' : ''}
+    ${(vh => vh ? `<br>Adicional noturno previsto: <b>${brl(adnValor(noit * (st.cfg.ficta ? 8 / 7 : 1), vh))}</b>` : '')(valorHora(st.cfg))}</p>
   </section>`;
 }
 function openEscalaSheet(k){
@@ -474,9 +533,9 @@ function openEscalaSheet(k){
       <label class="f">Adicionar plantão</label>
       <div class="chips">${st.turnos.map(t => `<button class="chip" data-e="add" data-t="${t.id}" style="border-color:${cor(t.id)}">+ ${esc(t.nome)}</button>`).join('')}<button class="chip" data-e="pers" style="border-color:${cor(null)}">+ Personalizado</button></div>
       ${pers ? `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px">
-        <label class="f" for="pN">Nome do plantão</label><input id="pN" maxlength="24" autocomplete="off" placeholder="Ex.: Excepcional">
-        <div class="row"><div><label class="f" for="pI">Início</label><input id="pI" type="time" value="07:00"></div><div><label class="f" for="pF">Fim</label><input id="pF" type="time" value="19:00"></div></div>
-        <p class="hint" id="pD">Duração: 12h00 · vale só para este dia</p><div class="err" id="pErr"></div>
+        <label class="f" for="qN">Nome do plantão</label><input id="qN" maxlength="24" autocomplete="off" placeholder="Ex.: Excepcional">
+        <div class="row"><div><label class="f" for="qI">Início</label><input id="qI" type="time" value="07:00"></div><div><label class="f" for="qF">Fim</label><input id="qF" type="time" value="19:00"></div></div>
+        <p class="hint" id="qD">Duração: 12h00 · vale só para este dia</p><div class="err" id="qErr"></div>
         <div class="acts"><button data-e="pcancel">Cancelar</button><button class="ok" data-e="padd">Adicionar</button></div></div>` : ''}
       <label class="chk"><input type="checkbox" id="eRep" ${rep ? 'checked' : ''}> Repetir ${todaW(wd)} a partir deste dia</label>
       <div class="acts"><button class="ok" data-e="close">Pronto</button></div></div>`;
@@ -484,8 +543,8 @@ function openEscalaSheet(k){
   draw(false); document.body.appendChild(ov);
   const okHM = v => /^\d{2}:\d{2}$/.test(v);
   ov.addEventListener('input', () => {
-    const i = ov.querySelector('#pI'), f = ov.querySelector('#pF'); if (!i) return;
-    ov.querySelector('#pD').textContent = okHM(i.value) && okHM(f.value)
+    const i = ov.querySelector('#qI'), f = ov.querySelector('#qF'); if (!i) return;
+    ov.querySelector('#qD').textContent = okHM(i.value) && okHM(f.value)
       ? 'Duração: ' + fmt(shiftMin({ ini: i.value, fim: f.value })) + (toMin(f.value) <= toMin(i.value) ? ' (vira a noite)' : '') + ' · vale só para este dia' : '';
   });
   ov.addEventListener('click', ev => {
@@ -493,11 +552,11 @@ function openEscalaSheet(k){
     const b = ev.target.closest('button[data-e]'); if (!b) return;
     const e = b.dataset.e; if (e === 'close') return ov.remove();
     const rep = ov.querySelector('#eRep').checked;
-    if (e === 'pers' || e === 'pcancel'){ draw(rep, e === 'pers'); if (e === 'pers') ov.querySelector('#pN').focus(); return; }
+    if (e === 'pers' || e === 'pcancel'){ draw(rep, e === 'pers'); if (e === 'pers') ov.querySelector('#qN').focus(); return; }
     let pers = null;
     if (e === 'padd'){
-      pers = { nome: ov.querySelector('#pN').value.trim() || 'Personalizado', ini: ov.querySelector('#pI').value, fim: ov.querySelector('#pF').value };
-      if (!okHM(pers.ini) || !okHM(pers.fim)) return ov.querySelector('#pErr').textContent = 'Informe início e fim.';
+      pers = { nome: ov.querySelector('#qN').value.trim() || 'Personalizado', ini: ov.querySelector('#qI').value, fim: ov.querySelector('#qF').value };
+      if (!okHM(pers.ini) || !okHM(pers.fim)) return ov.querySelector('#qErr').textContent = 'Informe início e fim.';
     }
     const snap = snapshot(), E = st.escala, o = E.dias[k] = E.dias[k] || {};
     let msg = '';
@@ -663,7 +722,7 @@ function punch(type){
   });
 }
 function printReport(){
-  const [k1, k2] = relRange(), r = rangeCalc(st, k1, k2, now()), days = r.days.filter(d => d.has);
+  const [k1, k2] = relRange(), r = rangeCalc(st, k1, k2, now()), days = r.days.filter(showDay);
   document.getElementById('print').innerHTML = `<h1>Extrato de horas${st.cfg.nome ? ' — ' + esc(st.cfg.nome) : ''}</h1>
    <div class="meta">Período: ${rangeLabel(k1, k2)} · gerado em ${new Date().toLocaleString('pt-BR')} · controle pessoal, sem valor de registro oficial</div>
    <table><tbody>${summaryLines(r).map(([a, b]) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`).join('')}<tr><td><b>Saldo do período</b></td><td class="n"><b>${fmt(r.bal, true)}</b></td></tr></tbody></table>
@@ -728,6 +787,7 @@ document.getElementById('app').addEventListener('click', ev => {
   }
   else if (a === 'goto'){ ui.day = el.dataset.k; ui.tab = 'dia'; render(); window.scrollTo(0, 0); }
   else if (a === 'modo'){ if (st.cfg.modo !== el.dataset.v){ const snap = snapshot(); st.cfg.modo = el.dataset.v; commit(el.dataset.v === 'escala' ? 'Usando escala de plantões' : 'Usando jornada fixa', snap); } }
+  else if (a === 'comp'){ if (st.cfg.comp !== el.dataset.v){ const snap = snapshot(); st.cfg.comp = el.dataset.v; commit(el.dataset.v === 'he' ? 'Recebe hora extra' : 'Faz banco de horas', snap); } }
   else if (a === 'calprev' || a === 'calnext') changeCal(a === 'calnext' ? 1 : -1);
   else if (a === 'calday') openEscalaSheet(el.dataset.k);
   else if (a === 'turno') openTurnoSheet(turno(el.dataset.id));
@@ -750,6 +810,18 @@ document.getElementById('app').addEventListener('change', ev => {
     if (isNaN(v) || v < 0 || v > 1440){ toast('Use horas como 8, 8:30 ou 12.'); el.value = c.sched[el.dataset.sched] ? fmt(c.sched[el.dataset.sched]).replace('h', ':') : '0'; return; }
     c.sched[el.dataset.sched] = v; el.value = v ? fmt(v).replace('h', ':') : '0'; return save();
   }
+  if (el.id === 'semanal'){
+    const v = parseDur(el.value);
+    if (isNaN(v) || v > 168 * 60){ toast('Use horas como 24, 40 ou 44.'); return render(); }
+    const snap = snapshot(); c.semanal = v;
+    return commit(v ? 'Carga semanal: ' + fmt(v).replace('h00', 'h') : 'Saldo dia a dia', snap);
+  }
+  if (el.id === 'salario'){
+    const v = parseBRL(el.value);
+    if (isNaN(v)){ toast('Use o valor como 12.000,00'); return render(); }
+    c.salario = Math.round(v * 100) / 100; save(); return render();
+  }
+  if (el.id === 'adn'){ c.adn = Math.max(0, Math.min(200, parseInt(el.value, 10) || 0)); save(); return render(); }
   if (el.id === 'tol'){ c.tol = Math.max(0, Math.min(60, parseInt(el.value, 10) || 0)); el.value = c.tol; return save(); }
   if (el.id === 'he1' || el.id === 'he2'){ c[el.id] = Math.max(0, parseInt(el.value, 10) || 0); el.value = c[el.id]; return save(); }
   if (el.id === 'ficta'){ c.ficta = el.checked; return save(); }

@@ -2,7 +2,7 @@
 const fs = require('fs'), assert = require('assert');
 const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
 const core = html.split('// CORE START')[1].split('// CORE END')[0].replace(/^[^\n]*\n/, '');
-const C = new Function(core + '; return {dkey, dayCalc, rangeCalc, banco, nightMin, parseDur, fmt, byDay, escalaDia, expDay, shiftMin};')();
+const C = new Function(core + '; return {dkey, dayCalc, rangeCalc, banco, nightMin, parseDur, fmt, byDay, escalaDia, expDay, shiftMin, cargaSemana, shiftNight, valorHora};')();
 
 const T = (k, h, m = 0) => { const [y, mo, d] = k.split('-').map(Number); return new Date(y, mo - 1, d, h, m).getTime(); };
 const cfg = o => Object.assign({ sched: [0, 480, 480, 480, 480, 480, 0], tol: 10, he1: 50, he2: 100, ficta: false, inicio: '' }, o);
@@ -88,5 +88,30 @@ st.recs = [{ s: T(SEG, 19), e: T('2026-12-29', 7, 30) }]; assert.strictEqual(day
 st.marks = { [SEG]: 'feriado' }; assert.strictEqual(day(st, SEG).exp, 0);
 // modo fixa ignora a escala
 st.marks = {}; st.cfg.modo = 'fixa'; assert.strictEqual(C.expDay(st, SEG), 480);
+
+// 12. carga semanal de 24h (domingo 03/01 a sábado 09/01/2027), banco pela semana
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' ≠ ' + b);
+const D = n => '2027-01-' + pad2(n), pad2 = n => String(n).padStart(2, '0'), FIM = T('2027-01-12', 12);
+st = { recs: [{ s: T(D(4), 7), e: T(D(4), 19) }, { s: T(D(6), 19), e: T(D(7), 7) }], marks: {}, turnos: TUR,
+       escala: { semanal: [], dias: {} }, cfg: cfg({ semanal: 1440, inicio: D(3), modo: 'escala' }) };
+let w = C.rangeCalc(st, D(3), D(9), FIM);
+near(w.worked, 1440); near(w.exp, 1440); near(w.bal, 0); near(w.he1 + w.he2, 0);          // 24h feitas = semana zerada
+assert.strictEqual(w.night, 420);                                                         // noturno 22h–5h do plantão de quarta
+// dia sem registro também desconta 24h ÷ 7; antes do início não conta
+near(C.dayCalc(st, D(5), FIM, [], D(3)).exp, 1440 / 7); assert.strictEqual(C.dayCalc(st, '2027-01-02', FIM, [], D(3)).exp, 0);
+// 6h a mais no sábado → +6h; com 12h no domingo, essa parte vai para 100%
+st.recs.push({ s: T(D(9), 7), e: T(D(9), 13) }); w = C.rangeCalc(st, D(3), D(9), FIM); near(w.bal, 360); near(w.he1, 360); near(w.he2, 0);
+st.recs.push({ s: T(D(3), 7), e: T(D(3), 19) }); w = C.rangeCalc(st, D(3), D(9), FIM); near(w.bal, 1080); near(w.he2, 720); near(w.he1, 360);
+// semana em andamento (hoje terça 05/01): desconta só os dias que já passaram
+near(C.banco(st, T(D(5), 12)), 1440 - 3 * 1440 / 7);
+// férias abatem 1/7 da carga por dia; feriado não abate
+st.marks = { [D(7)]: 'ferias', [D(8)]: 'feriado' };
+assert.strictEqual(C.dayCalc(st, D(7), FIM, [], D(3)).exp, 0); near(C.dayCalc(st, D(8), FIM, [], D(3)).exp, 1440 / 7);
+near(C.cargaSemana(st, D(3)), 1440 * 6 / 7);
+// noturno previsto de um plantão da escala e valor da hora (R$ 12.000 ÷ 120h)
+assert.strictEqual(C.shiftNight(D(4), TUR[1]), 420); assert.strictEqual(C.shiftNight(D(4), TUR[0]), 0);
+assert.strictEqual(C.valorHora({ salario: 12000, semanal: 1440 }), 100);
+assert.strictEqual(C.valorHora({ salario: 12000, semanal: 0, modo: 'escala' }), 0);
+assert.strictEqual(C.valorHora({ salario: 4400, semanal: 0, modo: 'fixa', sched: [0, 528, 528, 528, 528, 528, 0] }), 4400 / 220);
 
 console.log('Todos os testes de cálculo passaram.');
