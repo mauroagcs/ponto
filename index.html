@@ -60,7 +60,7 @@ input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--p
 .big{text-align:center}.big small{color:var(--mut)}.big b{display:block;font-size:34px}
 ul.days{list-style:none;margin:0;padding:0}
 ul.days li{display:grid;grid-template-columns:76px 1fr auto;gap:8px;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer;font-variant-numeric:tabular-nums;align-items:center}
-ul.days li .b{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.days li .b{color:var(--mut);font-size:13px}
 .wk{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .wk label{text-align:center;font-size:12px;color:var(--mut)}
 .wk input{padding:8px 2px;text-align:center}
@@ -353,7 +353,7 @@ function viewDia(){
 }
 function relRange(){
   const t = dkey(now()); const ref = ui.relRef || t;
-  if (ui.relMode === 'semana'){ const k1 = addDays(ref, -((wday(ref) + 6) % 7)); return [k1, addDays(k1, 6)]; }
+  if (ui.relMode === 'semana'){ const k1 = addDays(ref, -wday(ref)); return [k1, addDays(k1, 6)]; }   // domingo a sábado
   if (ui.relMode === 'mes'){ const d = kdate(ref); const k1 = dkey(new Date(d.getFullYear(), d.getMonth(), 1).getTime()); return [k1, dkey(new Date(d.getFullYear(), d.getMonth() + 1, 0).getTime())]; }
   const p1 = ui.p1 || addDays(t, -29), p2 = ui.p2 || t;
   return p1 <= p2 ? [p1, p2] : [p2, p1];
