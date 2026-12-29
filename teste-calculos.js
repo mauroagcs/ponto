@@ -2,7 +2,7 @@
 const fs = require('fs'), assert = require('assert');
 const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
 const core = html.split('// CORE START')[1].split('// CORE END')[0].replace(/^[^\n]*\n/, '');
-const C = new Function(core + '; return {dkey, dayCalc, rangeCalc, banco, nightMin, parseDur, fmt, byDay};')();
+const C = new Function(core + '; return {dkey, dayCalc, rangeCalc, banco, nightMin, parseDur, fmt, byDay, escalaDia, expDay, shiftMin};')();
 
 const T = (k, h, m = 0) => { const [y, mo, d] = k.split('-').map(Number); return new Date(y, mo - 1, d, h, m).getTime(); };
 const cfg = o => Object.assign({ sched: [0, 480, 480, 480, 480, 480, 0], tol: 10, he1: 50, he2: 100, ficta: false, inicio: '' }, o);
@@ -56,5 +56,32 @@ st.cfg.inicio = '2026-12-31'; assert.strictEqual(C.banco(st, T('2027-01-10', 12)
 assert.strictEqual(C.parseDur('8'), 480); assert.strictEqual(C.parseDur('8:30'), 510); assert.strictEqual(C.parseDur('8h30'), 510);
 assert.strictEqual(C.parseDur('7,5'), 450); assert.strictEqual(C.parseDur('24'), 1440); assert.ok(isNaN(C.parseDur('abc')));
 assert.strictEqual(C.fmt(90, true), '+1h30'); assert.strictEqual(C.fmt(-45, true), '−0h45'); assert.strictEqual(C.fmt(0, true), '0h00');
+
+// 11. escala de plantões
+const TUR = [{ id:'d', nome:'Diurno', ini:'07:00', fim:'19:00' }, { id:'n', nome:'Noturno', ini:'19:00', fim:'07:00' },
+             { id:'m', nome:'Manhã', ini:'07:00', fim:'13:00' }, { id:'x', nome:'24h', ini:'07:00', fim:'07:00' }];
+assert.strictEqual(C.shiftMin(TUR[1]), 720); assert.strictEqual(C.shiftMin(TUR[2]), 360); assert.strictEqual(C.shiftMin(TUR[3]), 1440);
+const SEG2 = '2027-01-04', SEG3 = '2027-01-11', SEG4 = '2027-01-18', TER = '2026-12-29';
+st = { recs: [], marks: {}, turnos: TUR, cfg: cfg({ modo: 'escala' }),
+       escala: { semanal: [{ id:'r1', wd:1, tid:'d', desde: SEG }], dias: {} } };
+// semanal repete toda segunda a partir de SEG, não antes nem em outro dia da semana
+assert.strictEqual(C.expDay(st, SEG), 720); assert.strictEqual(C.expDay(st, SEG3), 720);
+assert.strictEqual(C.expDay(st, '2026-12-21'), 0); assert.strictEqual(C.expDay(st, TER), 0);
+// troca: tirar só de um dia
+st.escala.dias[SEG2] = { rem: ['r1'] }; assert.strictEqual(C.expDay(st, SEG2), 0); assert.strictEqual(C.expDay(st, SEG3), 720);
+// plantão avulso + soma de dois turnos no mesmo dia
+st.escala.dias[TER] = { add: ['m', 'n'] }; assert.strictEqual(C.expDay(st, TER), 360 + 720);
+// parar de repetir a partir de SEG4
+st.escala.semanal[0].ate = '2027-01-17'; assert.strictEqual(C.expDay(st, SEG3), 720); assert.strictEqual(C.expDay(st, SEG4), 0);
+// turno excluído é ignorado
+st.escala.dias[TER] = { add: ['zzz'] }; assert.strictEqual(C.expDay(st, TER), 0);
+// saldo com escala: noturno escalado na segunda, trabalhou 19h→7h10 → +10 (dentro da tolerância = 0); 19h→7h30 → +30
+st.escala = { semanal: [], dias: { [SEG]: { add: ['n'] } } };
+st.recs = [{ s: T(SEG, 19), e: T('2026-12-29', 7, 10) }]; d = day(st, SEG); assert.strictEqual(d.exp, 720); assert.strictEqual(d.bal, 0);
+st.recs = [{ s: T(SEG, 19), e: T('2026-12-29', 7, 30) }]; assert.strictEqual(day(st, SEG).bal, 30);
+// feriado zera o previsto mesmo com plantão na escala
+st.marks = { [SEG]: 'feriado' }; assert.strictEqual(day(st, SEG).exp, 0);
+// modo fixa ignora a escala
+st.marks = {}; st.cfg.modo = 'fixa'; assert.strictEqual(C.expDay(st, SEG), 480);
 
 console.log('Todos os testes de cálculo passaram.');
