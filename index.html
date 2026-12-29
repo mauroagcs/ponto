@@ -43,6 +43,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 ul.recs{list-style:none;margin:12px 0;padding:0}
 ul.recs li{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
 ul.recs li:last-child{border-bottom:0}
+.cam{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0;vertical-align:middle;color:var(--mut)}
+.cam.tem{color:var(--pri)}.cam.tem svg{fill:color-mix(in srgb,var(--pri) 25%,transparent)}
+.foto{display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#000;margin-top:8px}
 .tag{font-size:12px;padding:2px 7px;border-radius:99px;background:var(--bg);color:var(--warn);border:1px solid var(--line);margin-left:6px}
 .note{color:var(--mut);font-size:13px}
 .empty{color:var(--mut);text-align:center;padding:10px 0}
@@ -132,6 +135,7 @@ body:has(.ovl) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 12px)}
 <div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastUndo">Desfazer</button></div>
 <div id="print"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
+<input type="file" id="fotoFile" accept="image/*" hidden>
 <script>
 "use strict";
 // CORE START — cálculos puros (testados fora do navegador)
@@ -437,7 +441,7 @@ function viewDia(){
     ${sem ? `<div class="esc">Semana (dom–sáb), carga ${fmt(wk.carga).replace('h00', 'h')}: ${wk.worked < wk.carga - 0.5 ? 'faltam ' + fmt(wk.carga - wk.worked) : wk.worked > wk.carga + 0.5 ? '<b class="pos">' + fmt(wk.worked - wk.carga, true) + '</b> além da carga' : 'carga cumprida'}</div>` : ''}
     ${ex.length ? `<div class="extras">${ex.map(esc).join(' · ')}</div>` : ''}
     <ul class="recs">${recs.length ? recs.map(r => `<li data-act="edit" data-id="${r.id}">
-        <span>${hm(r.s)} → ${r.e == null ? '<i>em andamento</i>' : hm(r.e) + (dkey(r.e) !== dkey(r.s) ? ' (+1)' : '')}${r.t === 's' ? '<span class="tag">sobreaviso</span>' : ''}${r.n ? `<br><span class="note">${esc(r.n)}</span>` : ''}</span>
+        <span>${hm(r.s)}${cam(r, 's')} → ${r.e == null ? '<i>em andamento</i>' : hm(r.e) + (dkey(r.e) !== dkey(r.s) ? ' (+1)' : '') + cam(r, 'e')}${r.t === 's' ? '<span class="tag">sobreaviso</span>' : ''}${r.n ? `<br><span class="note">${esc(r.n)}</span>` : ''}</span>
         <b>${fmt((recEnd(r, t) - r.s) / MIN)}</b></li>`).join('') : '<li class="empty" style="cursor:default;justify-content:center">Nenhum registro neste dia</li>'}</ul>
     <button class="btn" data-act="add">+ Adicionar registro</button>
     <label class="f" for="mark">Tipo do dia</label>
@@ -529,7 +533,7 @@ function viewCfg(){
   </section>
   <section class="card">
     <b>Backup</b>
-    <p class="hint">Os registros ficam só neste aparelho. Exporte de vez em quando e guarde o arquivo (Arquivos, Drive ou e-mail).</p>
+    <p class="hint">Os registros ficam só neste aparelho. Exporte de vez em quando e guarde o arquivo (Arquivos, Drive ou e-mail). O backup leva as fotos junto.</p>
     <button class="btn" data-act="export" style="margin-top:10px">Exportar backup (.json)</button>
     <button class="btn" data-act="import">Importar backup</button>
   </section>
@@ -761,6 +765,7 @@ function punch(type){
       <button data-p="+" aria-label="Um minuto a mais">+</button>
     </div>
     <label class="f" for="pN">Observação</label><input id="pN" maxlength="120" autocomplete="off" value="${closing ? esc(o.n || '') : ''}">
+    <button class="btn" data-p="foto" id="pF" style="margin-top:10px">${CAM} Anexar foto (opcional)</button>
     <div class="err" id="pErr"></div>
     <div class="acts"><button data-p="cancel">Cancelar</button><button class="ok" data-p="ok">Registrar</button></div>
   </div>`;
@@ -776,13 +781,14 @@ function punch(type){
   show();
   DT.addEventListener('change', () => { if (/^\d{4}-\d{2}-\d{2}$/.test(DT.value)){ day = DT.value; $('#pDate').textContent = dlab(day) + ' ▾'; } });
   [H, M].forEach(i => i.addEventListener('blur', () => { if (read()) show(); }));
-  let done = false;
+  let done = false, pf = null;
   const close = () => { if (!done){ done = true; ov.remove(); } };
   ov.addEventListener('click', ev => {
     if (ev.target === ov) return close();
     const b = ev.target.closest('button[data-p]'); if (!b) return;
     const p = b.dataset.p, err = $('#pErr');
     if (p === 'cancel') return close();
+    if (p === 'foto') return pickFoto(bl => { pf = bl; b.innerHTML = CAM + ' Foto anexada ✓ (tocar para trocar)'; });
     if (p === 'sug'){ day = b.dataset.k; mins = +b.dataset.m; DT.value = day; $('#pDate').textContent = dlab(day) + ' ▾'; err.textContent = ''; return show(); }
     if (p === '-' || p === '+'){ read(); mins = Math.max(0, Math.min(1439, mins + (p === '+' ? 1 : -1))); return show(); }
     if (!read()) return err.textContent = 'Hora inválida: use de 00:00 a 23:59.';
@@ -795,10 +801,12 @@ function punch(type){
       if (t - o.s > 48 * 60 * MIN) return err.textContent = 'Mais de 48 horas desde o início: confira a data.';
       const cf = conflito(o.s, t, type, o.id); if (cf) return err.textContent = cf;
       o.e = t; o.n = note; ui.day = dkey(o.s); close();
+      if (pf) saveFoto(o.id + ':e', pf, true);
       return commit((type === 's' ? 'Sobreaviso encerrado' : 'Saída registrada') + ' às ' + hm(t), snap);
     }
     const cf = conflito(t, null, type, null); if (cf) return err.textContent = cf;
-    st.recs.push({ id: uid(), t: type, s: t, e: null, n: note }); ui.day = dkey(t); close();
+    const id = uid(); st.recs.push({ id, t: type, s: t, e: null, n: note }); ui.day = dkey(t); close();
+    if (pf) saveFoto(id + ':s', pf, true);
     commit((type === 's' ? 'Sobreaviso iniciado' : 'Entrada registrada') + ' às ' + hm(t), snap);
   });
 }
@@ -812,9 +820,85 @@ function printReport(){
    </tbody></table>`;
   window.print();
 }
+// ---------- fotos das batidas ----------
+// Ficam no IndexedDB (cabe muito mais que o localStorage), chave "idDoRegistro:s" (entrada) ou ":e" (saída).
+// shortcut: foto de registro excluído fica guardada (para o desfazer funcionar) e só some do backup; limpar se o espaço virar problema.
+const FDB = (() => {
+  let p;
+  const db = () => p || (p = new Promise((ok, no) => { const r = indexedDB.open('meuponto-fotos', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => ok(r.result); r.onerror = () => { p = null; no(r.error); }; }));
+  const tx = (m, fn) => db().then(d => new Promise((ok, no) => { const t = d.transaction('f', m), q = fn(t.objectStore('f')); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }));
+  return { get: k => tx('readonly', s => s.get(k)), put: (k, v) => tx('readwrite', s => s.put(v, k)), del: k => tx('readwrite', s => s.delete(k)), keys: () => tx('readonly', s => s.getAllKeys()) };
+})();
+const fotos = new Set();
+const CAM = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-4px"><path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
+function cam(r, w){
+  const tem = fotos.has(r.id + ':' + w);
+  return `<button class="cam${tem ? ' tem' : ''}" data-act="foto" data-id="${r.id}" data-w="${w}" aria-label="${tem ? 'Ver foto' : 'Adicionar foto'} da ${w === 's' ? 'entrada' : 'saída'}">${CAM}</button>`;
+}
+// reduz para no máximo 1600 px em JPEG: a foto do iPhone tem uns 3 MB, assim fica com uns 200 KB
+function compress(file){
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      c.toBlob(b => b ? ok(b) : no(new Error('toBlob')), 'image/jpeg', 0.75);
+    };
+    im.onerror = () => { URL.revokeObjectURL(u); no(new Error('img')); };
+    im.src = u;
+  });
+}
+let fotoCb = null;
+function pickFoto(cb){ fotoCb = cb; const i = document.getElementById('fotoFile'); i.value = ''; i.click(); }
+document.getElementById('fotoFile').addEventListener('change', async ev => {
+  const f = ev.target.files[0], cb = fotoCb; fotoCb = null; if (!f || !cb) return;
+  try { cb(await compress(f)); } catch (e) { toast('Não consegui ler essa imagem.'); }
+});
+function saveFoto(key, blob, quiet){
+  return FDB.put(key, blob).then(() => { fotos.add(key); renderSoon(); if (!quiet) toast('Foto salva'); })
+    .catch(() => toast('Não consegui salvar a foto (falta de espaço?).'));
+}
+async function openFoto(id, w){
+  const key = id + ':' + w;
+  if (!fotos.has(key)) return pickFoto(b => saveFoto(key, b));
+  let blob = null; try { blob = await FDB.get(key); } catch (_) {}
+  if (!blob){ fotos.delete(key); render(); return toast('Foto não encontrada.'); }
+  const r = st.recs.find(x => x.id === id), u = URL.createObjectURL(blob);
+  const ov = document.createElement('div'); ov.className = 'ovl'; ov.t0 = Date.now();
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fT">
+    <h2 id="fT">Foto da ${w === 's' ? 'entrada' : 'saída'}${r ? ' · ' + dlabel(dkey(w === 's' ? r.s : r.e)) + ', ' + hm(w === 's' ? r.s : r.e) : ''}</h2>
+    <img class="foto" src="${u}" alt="Foto da ${w === 's' ? 'entrada' : 'saída'}">
+    <div class="acts"><button class="del" data-f="del">Apagar</button><button data-f="trocar">Trocar</button><button class="ok" data-f="ok">Fechar</button></div></div>`;
+  document.body.appendChild(ov);
+  let armT = 0;
+  const close = () => { clearTimeout(armT); ov.remove(); URL.revokeObjectURL(u); };
+  ov.addEventListener('click', ev => {
+    if (ev.target === ov) return close();
+    const b = ev.target.closest('button[data-f]'); if (!b) return;
+    if (b.dataset.f === 'del'){
+      if (!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent = 'Confirmar?'; armT = setTimeout(() => { b.classList.remove('arm'); b.textContent = 'Apagar'; }, 3000); return; }
+      close(); return FDB.del(key).then(() => { fotos.delete(key); render(); toast('Foto apagada'); }).catch(() => toast('Não consegui apagar a foto.'));
+    }
+    if (b.dataset.f === 'trocar') pickFoto(bl => saveFoto(key, bl));
+    close();
+  });
+}
+// só fotos de registros que ainda existem, em data URL para caber no .json
+async function fotosBackup(){
+  const ids = new Set(st.recs.map(r => r.id)), out = {};
+  for (const k of fotos){
+    if (!ids.has(k.split(':')[0])) continue;
+    const b = await FDB.get(k); if (!b) continue;
+    out[k] = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(fr.error); fr.readAsDataURL(b); });
+  }
+  return out;
+}
 async function exportBackup(){
   const name = 'meu-ponto-backup-' + dkey(now()) + '.json';
-  const blob = new Blob([JSON.stringify(st, null, 1)], { type: 'application/json' });
+  let fz = {};
+  try { fz = await fotosBackup(); } catch (e) { toast('Não consegui ler as fotos; o backup vai sem elas.'); }
+  const blob = new Blob([JSON.stringify(Object.keys(fz).length ? Object.assign({}, st, { fotos: fz }) : st, null, 1)], { type: 'application/json' });
   try {
     const file = new File([blob], name, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })){ await navigator.share({ files: [file], title: name }); return; }
@@ -825,14 +909,16 @@ async function exportBackup(){
 document.getElementById('importFile').addEventListener('change', async ev => {
   const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
   let novo;
-  try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.recs)) throw 0; novo = migrate(d); }
+  let fz = [];
+  try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.recs)) throw 0; novo = migrate(d);
+    if (d.fotos && typeof d.fotos === 'object') fz = Object.entries(d.fotos).filter(([k, v]) => /^[\w-]{1,40}:[se]$/.test(k) && typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(v)); }
   catch (e) { return toast('Arquivo inválido: não é um backup do Meu Ponto.'); }
   const dd = ms => new Date(ms).toLocaleDateString('pt-BR');
   const faixa = rs => rs.length ? rs.length + ' registro' + (rs.length > 1 ? 's' : '') + ', de ' + dd(Math.min(...rs.map(r => r.s))) + ' a ' + dd(Math.max(...rs.map(r => r.s))) : 'nenhum registro';
   const ov = document.createElement('div'); ov.className = 'ovl'; ov.t0 = Date.now();
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="iT">
     <h2 id="iT">Substituir os dados?</h2>
-    <p class="sub">O backup tem ${faixa(novo.recs)}.</p>
+    <p class="sub">O backup tem ${faixa(novo.recs)}${fz.length ? ' e ' + fz.length + ' foto' + (fz.length > 1 ? 's' : '') : ''}.</p>
     <p class="sub">O que está no app agora (${faixa(st.recs)}) será trocado pelo backup.</p>
     <div class="acts"><button data-i="cancel">Cancelar</button><button class="ok" data-i="ok">Substituir</button></div></div>`;
   document.body.appendChild(ov);
@@ -843,6 +929,8 @@ document.getElementById('importFile').addEventListener('change', async ev => {
     const snap = snapshot();
     try { localStorage.setItem(KEY + '.antes-importar', snap); } catch (_) {}   // cópia além do desfazer de 5 s
     st = novo; ui.day = null; commit('Backup importado: ' + st.recs.length + ' registros', snap);
+    (async () => { let n = 0; for (const [k, v] of fz){ try { await FDB.put(k, await (await fetch(v)).blob()); fotos.add(k); n++; } catch (_) {} }
+      if (fz.length){ render(); if (n < fz.length) toast('Backup importado, mas ' + (fz.length - n) + ' foto(s) não couberam.'); } })();
   });
 });
 
@@ -872,6 +960,7 @@ document.getElementById('app').addEventListener('click', ev => {
   else if (a === 'nextday'){ ui.day = addDays(ui.day, 1); render(); }
   else if (a === 'today'){ ui.day = dkey(now()); render(); }
   else if (a === 'add') openSheet(null);
+  else if (a === 'foto') openFoto(el.dataset.id, el.dataset.w);
   else if (a === 'edit'){ const r = st.recs.find(x => x.id === el.dataset.id); if (r) openSheet(r); }
   else if (a === 'mode'){ ui.relMode = el.dataset.v; render(); }
   else if (a === 'prevper' || a === 'nextper'){
@@ -937,6 +1026,7 @@ setInterval(() => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.querySelector('.ovl')) render(); });
 
 load(); render();
+if (window.indexedDB) FDB.keys().then(ks => { ks.forEach(k => fotos.add(k)); if (ks.length) renderSoon(); }).catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
