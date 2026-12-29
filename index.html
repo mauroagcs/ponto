@@ -87,6 +87,7 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 .tpick b{font-size:30px}
 .sub{color:var(--mut);margin:0}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.cal,.cal *{touch-action:pan-y}
 .cal>b{font-size:12px;color:var(--mut);padding:4px 0}
 .cd{min-height:56px;border-radius:8px;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;touch-action:manipulation}
 .cd span{font-size:13px}
@@ -675,7 +676,19 @@ document.querySelector('nav.tabs').addEventListener('click', ev => {
   ui.tab = b.dataset.tab; if (ui.tab === 'dia') ui.day = ui.day || dkey(now());
   render(); window.scrollTo(0, 0);
 });
+function changeCal(dir){ const d = kdate(ui.calRef || dkey(now())); ui.calRef = dkey(new Date(d.getFullYear(), d.getMonth() + dir, 1).getTime()); render(); }
+// arrastar o calendário da escala para os lados troca o mês
+let swipe = null, swipedAt = 0;
+document.getElementById('app').addEventListener('touchstart', e => {
+  swipe = e.target.closest('.cal') && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { passive: true });
+document.getElementById('app').addEventListener('touchend', e => {
+  if (!swipe) return;
+  const t = e.changedTouches[0], dx = t.clientX - swipe.x, dy = t.clientY - swipe.y; swipe = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5){ swipedAt = Date.now(); changeCal(dx < 0 ? 1 : -1); }
+}, { passive: true });
 document.getElementById('app').addEventListener('click', ev => {
+  if (Date.now() - swipedAt < 500) return;   // o arrasto não pode abrir o dia onde o dedo soltou
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act;
   if (a === 'punch') punch('w');
@@ -694,7 +707,7 @@ document.getElementById('app').addEventListener('click', ev => {
   }
   else if (a === 'goto'){ ui.day = el.dataset.k; ui.tab = 'dia'; render(); window.scrollTo(0, 0); }
   else if (a === 'modo'){ if (st.cfg.modo !== el.dataset.v){ const snap = snapshot(); st.cfg.modo = el.dataset.v; commit(el.dataset.v === 'escala' ? 'Usando escala de plantões' : 'Usando jornada fixa', snap); } }
-  else if (a === 'calprev' || a === 'calnext'){ const d = kdate(ui.calRef || dkey(now())); ui.calRef = dkey(new Date(d.getFullYear(), d.getMonth() + (a === 'calnext' ? 1 : -1), 1).getTime()); render(); }
+  else if (a === 'calprev' || a === 'calnext') changeCal(a === 'calnext' ? 1 : -1);
   else if (a === 'calday') openEscalaSheet(el.dataset.k);
   else if (a === 'turno') openTurnoSheet(turno(el.dataset.id));
   else if (a === 'turno-new') openTurnoSheet(null);
