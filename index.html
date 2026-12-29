@@ -46,6 +46,15 @@ ul.recs li:last-child{border-bottom:0}
 .cam{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;margin:-10px 0;vertical-align:middle;color:var(--mut)}
 .cam.tem{color:var(--pri)}.cam.tem svg{fill:color-mix(in srgb,var(--pri) 25%,transparent)}
 .foto{display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#000;margin-top:8px}
+.crop{position:relative;margin:8px auto 0;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;border-radius:6px;background:#000}
+.crop img{display:block;pointer-events:none;-webkit-touch-callout:none}
+.cbox{position:absolute;box-shadow:0 0 0 9999px #000a;outline:1px solid #fffc;cursor:move}
+.cbox i{position:absolute;width:44px;height:44px}
+.cbox i::before{content:'';position:absolute;width:20px;height:20px;border:0 solid #fff}
+.cbox i[data-h=nw]{left:0;top:0}.cbox i[data-h=nw]::before{left:0;top:0;border-width:4px 0 0 4px}
+.cbox i[data-h=ne]{right:0;top:0}.cbox i[data-h=ne]::before{right:0;top:0;border-width:4px 4px 0 0}
+.cbox i[data-h=sw]{left:0;bottom:0}.cbox i[data-h=sw]::before{left:0;bottom:0;border-width:0 0 4px 4px}
+.cbox i[data-h=se]{right:0;bottom:0}.cbox i[data-h=se]::before{right:0;bottom:0;border-width:0 4px 4px 0}
 .tag{font-size:12px;padding:2px 7px;border-radius:99px;background:var(--bg);color:var(--warn);border:1px solid var(--line);margin-left:6px}
 .note{color:var(--mut);font-size:13px}
 .empty{color:var(--mut);text-align:center;padding:10px 0}
@@ -835,25 +844,61 @@ function cam(r, w){
   const tem = fotos.has(r.id + ':' + w);
   return `<button class="cam${tem ? ' tem' : ''}" data-act="foto" data-id="${r.id}" data-w="${w}" aria-label="${tem ? 'Ver foto' : 'Adicionar foto'} da ${w === 's' ? 'entrada' : 'saída'}">${CAM}</button>`;
 }
-// reduz para no máximo 1600 px em JPEG: a foto do iPhone tem uns 3 MB, assim fica com uns 200 KB
-function compress(file){
-  return new Promise((ok, no) => {
-    const u = URL.createObjectURL(file), im = new Image();
-    im.onload = () => {
-      const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
-      c.toBlob(b => b ? ok(b) : no(new Error('toBlob')), 'image/jpeg', 0.75);
-    };
-    im.onerror = () => { URL.revokeObjectURL(u); no(new Error('img')); };
-    im.src = u;
+// Mostra a foto grande para conferir e cortar antes de guardar; devolve JPEG de no máximo 1600 px (~200 KB em vez de ~3 MB)
+function editFoto(file, cb){
+  const u = URL.createObjectURL(file);
+  const ov = document.createElement('div'); ov.className = 'ovl'; ov.t0 = Date.now();
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cT">
+    <h2 id="cT">Conferir foto</h2><p class="sub">Arraste os cantos para cortar a borda; arraste o meio para mover.</p>
+    <div class="crop"><img alt="Foto escolhida"><div class="cbox"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>
+    <div class="acts"><button data-c="cancel">Cancelar</button><button data-c="outra">Outra foto</button><button class="ok" data-c="ok">Usar foto</button></div></div>`;
+  document.body.appendChild(ov);
+  const $ = q => ov.querySelector(q), img = $('img'), crop = $('.crop'), box = $('.cbox');
+  let W = 0, H = 0, r = { x: 0, y: 0, w: 1, h: 1 }, drag = null, done = false;   // r em fração da imagem (0 a 1)
+  const close = () => { if (!done){ done = true; ov.remove(); URL.revokeObjectURL(u); } };
+  const place = () => Object.assign(box.style, { left: r.x * W + 'px', top: r.y * H + 'px', width: r.w * W + 'px', height: r.h * H + 'px' });
+  img.onload = () => {
+    const sh = $('.sheet'), aw = sh.clientWidth - 32, ah = window.innerHeight * 0.58, k = Math.min(aw / img.naturalWidth, ah / img.naturalHeight, 1);
+    W = Math.round(img.naturalWidth * k); H = Math.round(img.naturalHeight * k);
+    img.style.width = crop.style.width = W + 'px'; img.style.height = crop.style.height = H + 'px'; place();
+  };
+  img.onerror = () => { close(); toast('Não consegui abrir essa imagem.'); };
+  img.src = u;
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v)), MIN_F = 0.1;
+  crop.addEventListener('pointerdown', e => {
+    const h = e.target.dataset.h || (e.target === box ? 'move' : null); if (!h || !W) return;
+    e.preventDefault(); crop.setPointerCapture(e.pointerId); drag = { h, x: e.clientX, y: e.clientY, o: Object.assign({}, r) };
+  });
+  crop.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = (e.clientX - drag.x) / W, dy = (e.clientY - drag.y) / H, o = drag.o, h = drag.h, n = Object.assign({}, o);
+    if (h === 'move'){ n.x = cl(o.x + dx, 0, 1 - o.w); n.y = cl(o.y + dy, 0, 1 - o.h); }
+    else {
+      if (h.includes('w')){ n.x = cl(o.x + dx, 0, o.x + o.w - MIN_F); n.w = o.w + o.x - n.x; }
+      if (h.includes('e')) n.w = cl(o.w + dx, MIN_F, 1 - o.x);
+      if (h.includes('n')){ n.y = cl(o.y + dy, 0, o.y + o.h - MIN_F); n.h = o.h + o.y - n.y; }
+      if (h.includes('s')) n.h = cl(o.h + dy, MIN_F, 1 - o.y);
+    }
+    r = n; place();
+  });
+  ['pointerup', 'pointercancel'].forEach(t => crop.addEventListener(t, () => drag = null));
+  ov.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-c]'); if (!b) return;   // tocar fora não fecha: perderia o corte
+    if (b.dataset.c === 'outra'){ close(); return pickFoto(cb); }
+    if (b.dataset.c !== 'ok' || !W) return close();
+    if (b.disabled) return; b.disabled = true; b.textContent = 'Salvando…';   // preparar a foto leva um instante
+    const nw = img.naturalWidth, nh = img.naturalHeight, sx = r.x * nw, sy = r.y * nh, sw = r.w * nw, sh = r.h * nh;
+    const k = Math.min(1, 1600 / Math.max(sw, sh)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+    c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    c.toBlob(bl => { close(); bl ? cb(bl) : toast('Não consegui preparar a foto.'); }, 'image/jpeg', 0.75);
   });
 }
 let fotoCb = null;
 function pickFoto(cb){ fotoCb = cb; const i = document.getElementById('fotoFile'); i.value = ''; i.click(); }
 document.getElementById('fotoFile').addEventListener('change', async ev => {
   const f = ev.target.files[0], cb = fotoCb; fotoCb = null; if (!f || !cb) return;
-  try { cb(await compress(f)); } catch (e) { toast('Não consegui ler essa imagem.'); }
+  editFoto(f, cb);
 });
 function saveFoto(key, blob, quiet){
   return FDB.put(key, blob).then(() => { fotos.add(key); renderSoon(); if (!quiet) toast('Foto salva'); })
@@ -869,7 +914,7 @@ async function openFoto(id, w){
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="fT">
     <h2 id="fT">Foto da ${w === 's' ? 'entrada' : 'saída'}${r ? ' · ' + dlabel(dkey(w === 's' ? r.s : r.e)) + ', ' + hm(w === 's' ? r.s : r.e) : ''}</h2>
     <img class="foto" src="${u}" alt="Foto da ${w === 's' ? 'entrada' : 'saída'}">
-    <div class="acts"><button class="del" data-f="del">Apagar</button><button data-f="trocar">Trocar</button><button class="ok" data-f="ok">Fechar</button></div></div>`;
+    <div class="acts"><button class="del" data-f="del">Apagar</button><button data-f="cortar">Cortar</button><button data-f="trocar">Trocar</button><button class="ok" data-f="ok">Fechar</button></div></div>`;
   document.body.appendChild(ov);
   let armT = 0;
   const close = () => { clearTimeout(armT); ov.remove(); URL.revokeObjectURL(u); };
@@ -881,6 +926,7 @@ async function openFoto(id, w){
       close(); return FDB.del(key).then(() => { fotos.delete(key); render(); toast('Foto apagada'); }).catch(() => toast('Não consegui apagar a foto.'));
     }
     if (b.dataset.f === 'trocar') pickFoto(bl => saveFoto(key, bl));
+    if (b.dataset.f === 'cortar') editFoto(blob, bl => saveFoto(key, bl));
     close();
   });
 }
