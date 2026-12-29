@@ -75,6 +75,11 @@ st.escala.dias[TER] = { add: ['m', 'n'] }; assert.strictEqual(C.expDay(st, TER),
 st.escala.semanal[0].ate = '2027-01-17'; assert.strictEqual(C.expDay(st, SEG3), 720); assert.strictEqual(C.expDay(st, SEG4), 0);
 // turno excluído é ignorado
 st.escala.dias[TER] = { add: ['zzz'] }; assert.strictEqual(C.expDay(st, TER), 0);
+// plantão personalizado do dia (sem turno salvo), inclusive virando a noite, somado a um turno salvo
+st.escala.dias[TER] = { add: [{ nome:'Excepcional', ini:'15:30', fim:'02:00' }, 'm'] }; assert.strictEqual(C.expDay(st, TER), 630 + 360);
+assert.strictEqual(C.escalaDia(st, TER)[0].t.nome, 'Excepcional');
+// personalizado com horário inválido (backup corrompido) é ignorado
+st.escala.dias[TER] = { add: [{ nome:'x', ini:'', fim:'19:00' }] }; assert.strictEqual(C.expDay(st, TER), 0);
 // saldo com escala: noturno escalado na segunda, trabalhou 19h→7h10 → +10 (dentro da tolerância = 0); 19h→7h30 → +30
 st.escala = { semanal: [], dias: { [SEG]: { add: ['n'] } } };
 st.recs = [{ s: T(SEG, 19), e: T('2026-12-29', 7, 10) }]; d = day(st, SEG); assert.strictEqual(d.exp, 720); assert.strictEqual(d.bal, 0);

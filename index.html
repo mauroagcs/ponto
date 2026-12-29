@@ -157,12 +157,14 @@ function escalaDia(st, k){
   const E = st.escala, wd = wday(k), o = E.dias[k] || {}, rem = o.rem || [], out = [];
   for (const r of E.semanal)
     if (r.wd === wd && r.desde <= k && (!r.ate || k <= r.ate) && !rem.includes(r.id)) out.push({ tid: r.tid, rid: r.id });
-  (o.add || []).forEach((tid, i) => out.push({ tid, rid: null, i }));
-  return out.filter(x => st.turnos.some(t => t.id === x.tid));
+  // add guarda o id de um turno salvo ou um plantão personalizado {nome, ini, fim} só daquele dia
+  (o.add || []).forEach((a, i) => out.push(a && typeof a === 'object' ? { tid: null, rid: null, i, t: a } : { tid: a, rid: null, i }));
+  return out.map(x => x.t ? x : { ...x, t: st.turnos.find(t => t.id === x.tid) })
+            .filter(x => x.t && /^\d\d:\d\d$/.test(x.t.ini) && /^\d\d:\d\d$/.test(x.t.fim));
 }
 function expDay(st, k){
   if (st.cfg.modo !== 'escala') return st.cfg.sched[wday(k)] || 0;
-  return escalaDia(st, k).reduce((m, x) => m + shiftMin(st.turnos.find(t => t.id === x.tid)), 0);
+  return escalaDia(st, k).reduce((m, x) => m + shiftMin(x.t), 0);
 }
 function byDay(recs){ const m = {}; for (const r of recs){ const k = dkey(r.s); (m[k] = m[k] || []).push(r); } return m; }
 function dayCalc(st, k, now, recs){
@@ -336,7 +338,7 @@ function viewDia(){
   <section class="card">
     <div class="nav"><button class="arr" data-act="prevday" aria-label="Dia anterior">‹</button><div class="lbl dpick"><span>${dlabel(ui.day)} ▾</span><input type="date" id="dayPick" value="${ui.day}" aria-label="Escolher data"></div><button class="arr" data-act="nextday" aria-label="Próximo dia">›</button></div>
     ${ui.day !== dkey(t) ? '<div class="esc"><button class="lnk" data-act="today">Voltar para hoje</button></div>' : ''}
-    ${st.cfg.modo === 'escala' ? `<div class="esc">${(es => es.length ? 'Escala: ' + es.map(x => { const t = turno(x.tid); return esc(t.nome) + ' ' + t.ini + '–' + t.fim; }).join(' + ') : 'Sem plantão na escala')(escalaDia(st, ui.day))}</div>` : ''}
+    ${st.cfg.modo === 'escala' ? `<div class="esc">${(es => es.length ? 'Escala: ' + es.map(({ t }) => esc(t.nome) + ' ' + t.ini + '–' + t.fim).join(' + ') : 'Sem plantão na escala')(escalaDia(st, ui.day))}</div>` : ''}
     <div class="trio">
       <div><small>Trabalhado</small><b>${fmt(d.worked)}</b></div>
       <div><small>Previsto</small><b>${fmt(d.has ? d.exp : expDay(st, ui.day))}</b></div>
@@ -429,7 +431,7 @@ function viewCfg(){
 
 // ---------- escala ----------
 const turno = id => st.turnos.find(t => t.id === id);
-const cor = id => CORES[Math.max(0, st.turnos.findIndex(t => t.id === id)) % CORES.length];
+const cor = id => id ? CORES[Math.max(0, st.turnos.findIndex(t => t.id === id)) % CORES.length] : '#64748b';   // sem id = personalizado, cinza
 const sig = t => (t.nome.trim()[0] || '?').toUpperCase();
 const WDL = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
 const todaW = wd => (wd === 0 || wd === 6 ? 'todo ' : 'toda ') + WDL[wd];
@@ -439,8 +441,8 @@ function viewEscala(){
   let cells = '<div></div>'.repeat(lead), tot = 0;
   for (let day = 1; day <= nd; day++){
     const k = dkey(new Date(y, m, day).getTime()), es = escalaDia(st, k);
-    tot += es.reduce((a, x) => a + shiftMin(turno(x.tid)), 0);
-    cells += `<button class="cd ${k === today ? 'hoje' : ''}" data-act="calday" data-k="${k}"><span>${day}</span>${es.map(x => `<i style="background:${cor(x.tid)}">${sig(turno(x.tid))}</i>`).join('')}</button>`;
+    tot += es.reduce((a, x) => a + shiftMin(x.t), 0);
+    cells += `<button class="cd ${k === today ? 'hoje' : ''}" data-act="calday" data-k="${k}"><span>${day}</span>${es.map(x => `<i style="background:${cor(x.tid)}">${sig(x.t)}</i>`).join('')}</button>`;
   }
   return `<section class="card">
     <b>Turnos padrão</b>
@@ -458,30 +460,49 @@ function viewEscala(){
 function openEscalaSheet(k){
   const ov = document.createElement('div'), wd = wday(k);
   ov.className = 'ovl';
-  const draw = rep => {
+  const draw = (rep, pers) => {
     const es = escalaDia(st, k), o = st.escala.dias[k] || {};
     const removed = st.escala.semanal.filter(r => (o.rem || []).includes(r.id) && turno(r.tid));
     ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
       <h2>${dlabel(k)}</h2>
       ${es.length ? '' : '<p class="sub">Sem plantão neste dia.</p>'}
-      <ul class="recs">${es.map(x => { const t = turno(x.tid); return `<li style="cursor:default;flex-wrap:wrap">
-        <span><i class="dot" style="background:${cor(t.id)}">${sig(t)}</i>${esc(t.nome)} ${t.ini}–${t.fim}${x.rid ? `<br><span class="note">repete ${todaW(wd)}</span>` : ''}</span>
+      <ul class="recs">${es.map(x => { const t = x.t; return `<li style="cursor:default;flex-wrap:wrap">
+        <span><i class="dot" style="background:${cor(x.tid)}">${sig(t)}</i>${esc(t.nome)} ${t.ini}–${t.fim}${x.rid ? `<br><span class="note">repete ${todaW(wd)}</span>` : x.tid ? '' : '<br><span class="note">personalizado, só este dia</span>'}</span>
         <span class="mrow">${x.rid ? `<button class="mini" data-e="rem" data-r="${x.rid}">Tirar só deste dia</button><button class="mini" data-e="stop" data-r="${x.rid}">Parar de repetir</button>`
                                   : `<button class="mini" data-e="unadd" data-i="${x.i}">Tirar</button>`}</span></li>`; }).join('')}</ul>
       ${removed.map(r => `<p class="sub">${esc(turno(r.tid).nome)} semanal tirado deste dia · <button class="lnk" data-e="restore" data-r="${r.id}">Pôr de volta</button></p>`).join('')}
       <label class="f">Adicionar plantão</label>
-      <div class="chips">${st.turnos.map(t => `<button class="chip" data-e="add" data-t="${t.id}" style="border-color:${cor(t.id)}">+ ${esc(t.nome)}</button>`).join('')}</div>
+      <div class="chips">${st.turnos.map(t => `<button class="chip" data-e="add" data-t="${t.id}" style="border-color:${cor(t.id)}">+ ${esc(t.nome)}</button>`).join('')}<button class="chip" data-e="pers" style="border-color:${cor(null)}">+ Personalizado</button></div>
+      ${pers ? `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px">
+        <label class="f" for="pN">Nome do plantão</label><input id="pN" maxlength="24" autocomplete="off" placeholder="Ex.: Excepcional">
+        <div class="row"><div><label class="f" for="pI">Início</label><input id="pI" type="time" value="07:00"></div><div><label class="f" for="pF">Fim</label><input id="pF" type="time" value="19:00"></div></div>
+        <p class="hint" id="pD">Duração: 12h00 · vale só para este dia</p><div class="err" id="pErr"></div>
+        <div class="acts"><button data-e="pcancel">Cancelar</button><button class="ok" data-e="padd">Adicionar</button></div></div>` : ''}
       <label class="chk"><input type="checkbox" id="eRep" ${rep ? 'checked' : ''}> Repetir ${todaW(wd)} a partir deste dia</label>
       <div class="acts"><button class="ok" data-e="close">Pronto</button></div></div>`;
   };
   draw(false); document.body.appendChild(ov);
+  const okHM = v => /^\d{2}:\d{2}$/.test(v);
+  ov.addEventListener('input', () => {
+    const i = ov.querySelector('#pI'), f = ov.querySelector('#pF'); if (!i) return;
+    ov.querySelector('#pD').textContent = okHM(i.value) && okHM(f.value)
+      ? 'Duração: ' + fmt(shiftMin({ ini: i.value, fim: f.value })) + (toMin(f.value) <= toMin(i.value) ? ' (vira a noite)' : '') + ' · vale só para este dia' : '';
+  });
   ov.addEventListener('click', ev => {
     if (ev.target === ov) return ov.remove();
     const b = ev.target.closest('button[data-e]'); if (!b) return;
     const e = b.dataset.e; if (e === 'close') return ov.remove();
-    const rep = ov.querySelector('#eRep').checked, snap = snapshot(), E = st.escala, o = E.dias[k] = E.dias[k] || {};
+    const rep = ov.querySelector('#eRep').checked;
+    if (e === 'pers' || e === 'pcancel'){ draw(rep, e === 'pers'); if (e === 'pers') ov.querySelector('#pN').focus(); return; }
+    let pers = null;
+    if (e === 'padd'){
+      pers = { nome: ov.querySelector('#pN').value.trim() || 'Personalizado', ini: ov.querySelector('#pI').value, fim: ov.querySelector('#pF').value };
+      if (!okHM(pers.ini) || !okHM(pers.fim)) return ov.querySelector('#pErr').textContent = 'Informe início e fim.';
+    }
+    const snap = snapshot(), E = st.escala, o = E.dias[k] = E.dias[k] || {};
     let msg = '';
-    if (e === 'add'){
+    if (pers){ (o.add = o.add || []).push(pers); msg = pers.nome + ' adicionado'; }
+    else if (e === 'add'){
       const t = turno(b.dataset.t);
       if (rep){ E.semanal.push({ id: uid(), wd, tid: t.id, desde: k }); msg = t.nome + ' ' + todaW(wd); }
       else { (o.add = o.add || []).push(t.id); msg = t.nome + ' adicionado'; }
