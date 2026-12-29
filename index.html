@@ -100,6 +100,8 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{padding:10px 14px;border-radius:99px;border:2px solid var(--line);font-weight:600}
 .esc{color:var(--mut);font-size:14px;margin:-2px 0 10px;text-align:center}
+.dpick{position:relative;border:1px solid var(--line);border-radius:12px}
+.dpick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;min-height:0;border:0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 80px);background:#1f2a28;color:#fff;padding:10px 14px;border-radius:12px;display:flex;gap:14px;align-items:center;z-index:20;max-width:92vw;visibility:hidden}
 #toast.show{visibility:visible}
 #toast button{color:#5eead4;font-weight:700}
@@ -307,7 +309,8 @@ function viewDia(){
     <div class="banco"><span>Banco de horas</span><b class="${sgn(b)}">${fmt(b, true)}</b></div>
   </section>
   <section class="card">
-    <div class="nav"><button class="arr" data-act="prevday" aria-label="Dia anterior">‹</button><button class="lbl" data-act="today">${dlabel(ui.day)}</button><button class="arr" data-act="nextday" aria-label="Próximo dia">›</button></div>
+    <div class="nav"><button class="arr" data-act="prevday" aria-label="Dia anterior">‹</button><div class="lbl dpick"><span>${dlabel(ui.day)} ▾</span><input type="date" id="dayPick" value="${ui.day}" aria-label="Escolher data"></div><button class="arr" data-act="nextday" aria-label="Próximo dia">›</button></div>
+    ${ui.day !== dkey(t) ? '<div class="esc"><button class="lnk" data-act="today">Voltar para hoje</button></div>' : ''}
     ${st.cfg.modo === 'escala' ? `<div class="esc">${(es => es.length ? 'Escala: ' + es.map(x => { const t = turno(x.tid); return esc(t.nome) + ' ' + t.ini + '–' + t.fim; }).join(' + ') : 'Sem plantão na escala')(escalaDia(st, ui.day))}</div>` : ''}
     <div class="trio">
       <div><small>Trabalhado</small><b>${fmt(d.worked)}</b></div>
@@ -407,7 +410,7 @@ const WDL = ['domingo','segunda','terça','quarta','quinta','sexta','sábado'];
 const todaW = wd => (wd === 0 || wd === 6 ? 'todo ' : 'toda ') + WDL[wd];
 function viewEscala(){
   const ref = ui.calRef || dkey(now()), d0 = kdate(ref), y = d0.getFullYear(), m = d0.getMonth();
-  const first = new Date(y, m, 1), nd = new Date(y, m + 1, 0).getDate(), lead = (first.getDay() + 6) % 7, today = dkey(now());
+  const first = new Date(y, m, 1), nd = new Date(y, m + 1, 0).getDate(), lead = first.getDay(), today = dkey(now());
   let cells = '<div></div>'.repeat(lead), tot = 0;
   for (let day = 1; day <= nd; day++){
     const k = dkey(new Date(y, m, day).getTime()), es = escalaDia(st, k);
@@ -423,7 +426,7 @@ function viewEscala(){
     <b>Calendário da escala</b>
     <p class="hint">Toque num dia para pôr ou tirar plantões. Os semanais se repetem sozinhos.</p>
     <div class="nav" style="margin-top:8px"><button class="arr" data-act="calprev" aria-label="Mês anterior">‹</button><div class="lbl">${first.toLocaleDateString('pt-BR', { month:'long', year:'numeric' })}</div><button class="arr" data-act="calnext" aria-label="Próximo mês">›</button></div>
-    <div class="cal">${['S','T','Q','Q','S','S','D'].map(x => `<b>${x}</b>`).join('')}${cells}</div>
+    <div class="cal">${['D','S','T','Q','Q','S','S'].map(x => `<b>${x}</b>`).join('')}${cells}</div>
     <p class="hint" style="text-align:center;margin-top:8px">Escalado no mês: <b>${fmt(tot)}</b></p>
   </section>`;
 }
@@ -558,15 +561,16 @@ function openSheet(rec){
 function punch(type){
   const o = openRec(type), closing = !!o, t0 = floorMin(now());
   const title = type === 's' ? (closing ? 'Encerrar sobreaviso' : 'Iniciar sobreaviso') : (closing ? 'Registrar saída' : 'Registrar entrada');
-  const today = dkey(t0), yest = addDays(today, -1);
-  const dlab = k => { const d = kdate(k); return WD[d.getDay()].toLowerCase() + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth()+1); };
+  const today = dkey(t0), base = closing ? today : (ui.day || today);   // entrada: o dia que está aberto na tela
+  const dlab = k => { const d = kdate(k); return WD[d.getDay()].toLowerCase() + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear(); };
   let mins = new Date(t0).getHours() * 60 + new Date(t0).getMinutes();
   const ov = document.createElement('div');
   ov.className = 'ovl';
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
     <h2>${title}</h2>
-    <p class="sub" id="pDate">${dlab(today)}</p>
     ${closing ? `<p class="sub">Início: ${dlab(dkey(o.s))} às ${hm(o.s)}</p>` : ''}
+    <label class="f" for="pD">Data</label>
+    <div class="lbl dpick" style="min-height:44px;display:flex;align-items:center;justify-content:center;font-weight:600"><span id="pDate">${dlab(base)} ▾</span><input type="date" id="pD" value="${base}" aria-label="Data do registro"></div>
     <div class="tpick">
       <button data-p="-" aria-label="Um minuto a menos">−</button>
       <input id="pH" inputmode="numeric" maxlength="2" aria-label="Hora" autocomplete="off">
@@ -574,13 +578,13 @@ function punch(type){
       <input id="pM" inputmode="numeric" maxlength="2" aria-label="Minuto" autocomplete="off">
       <button data-p="+" aria-label="Um minuto a mais">+</button>
     </div>
-    <label class="chk"><input type="checkbox" id="pY"> Do dia anterior (${dlab(yest)})</label>
     <label class="f" for="pN">Observação</label><input id="pN" maxlength="120" autocomplete="off" value="${closing ? esc(o.n || '') : ''}">
     <div class="err" id="pErr"></div>
     <div class="acts"><button data-p="cancel">Cancelar</button><button class="ok" data-p="ok">Registrar</button></div>
   </div>`;
   document.body.appendChild(ov);
-  const $ = s => ov.querySelector(s), H = $('#pH'), M = $('#pM'), Y = $('#pY');
+  const $ = s => ov.querySelector(s), H = $('#pH'), M = $('#pM'), DT = $('#pD');
+  let day = base;
   const show = () => { H.value = pad(Math.floor(mins / 60)); M.value = pad(mins % 60); };
   const read = () => {   // lê o que foi digitado; devolve false se inválido
     const h = parseInt(H.value, 10), m = parseInt(M.value, 10);
@@ -588,8 +592,7 @@ function punch(type){
     mins = h * 60 + m; return true;
   };
   show();
-  $('#pDate').textContent = dlab(today);
-  Y.addEventListener('change', () => { $('#pDate').textContent = dlab(Y.checked ? yest : today); });
+  DT.addEventListener('change', () => { if (/^\d{4}-\d{2}-\d{2}$/.test(DT.value)){ day = DT.value; $('#pDate').textContent = dlab(day) + ' ▾'; } });
   [H, M].forEach(i => i.addEventListener('blur', () => { if (read()) show(); }));
   let done = false;
   const close = () => { if (!done){ done = true; ov.remove(); } };
@@ -600,7 +603,7 @@ function punch(type){
     if (p === 'cancel') return close();
     if (p === '-' || p === '+'){ read(); mins = (mins + (p === '+' ? 1 : -1) + 1440) % 1440; return show(); }
     if (!read()) return err.textContent = 'Hora inválida: use de 00:00 a 23:59.';
-    const d = kdate(Y.checked ? yest : today);
+    const d = kdate(day);
     const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(mins / 60), mins % 60).getTime();
     const note = $('#pN').value.trim(), snap = snapshot();
     if (closing){
@@ -683,6 +686,7 @@ document.getElementById('app').addEventListener('change', ev => {
     return commit('Dia marcado como “' + MARKS[el.value] + '”', snap);
   }
   if (el.id === 'p1' || el.id === 'p2'){ ui[el.id] = el.value; return render(); }
+  if (el.id === 'dayPick'){ if (/^\d{4}-\d{2}-\d{2}$/.test(el.value)){ ui.day = el.value; el.blur(); render(); } return; }
   if (el.dataset.sched != null){
     const v = parseDur(el.value);
     if (isNaN(v) || v < 0 || v > 1440){ toast('Use horas como 8, 8:30 ou 12.'); el.value = c.sched[el.dataset.sched] ? fmt(c.sched[el.dataset.sched]).replace('h', ':') : '0'; return; }
