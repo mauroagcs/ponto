@@ -1,0 +1,60 @@
+// Autoteste dos cálculos do Meu Ponto: node teste-calculos.js
+const fs = require('fs'), assert = require('assert');
+const html = fs.readFileSync(__dirname + '/index.html', 'utf8');
+const core = html.split('// CORE START')[1].split('// CORE END')[0].replace(/^[^\n]*\n/, '');
+const C = new Function(core + '; return {dkey, dayCalc, rangeCalc, banco, nightMin, parseDur, fmt, byDay};')();
+
+const T = (k, h, m = 0) => { const [y, mo, d] = k.split('-').map(Number); return new Date(y, mo - 1, d, h, m).getTime(); };
+const cfg = o => Object.assign({ sched: [0, 480, 480, 480, 480, 480, 0], tol: 10, he1: 50, he2: 100, ficta: false, inicio: '' }, o);
+const day = (st, k, now = T('2027-01-10', 12)) => C.dayCalc(st, k, now, C.byDay(st.recs)[k] || []);
+const SEG = '2026-12-28', SAB = '2027-01-02', DOM = '2027-01-03';
+assert.strictEqual(new Date(T(SEG, 0)).getDay(), 1); assert.strictEqual(new Date(T(SAB, 0)).getDay(), 6); assert.strictEqual(new Date(T(DOM, 0)).getDay(), 0);
+
+// 1. jornada normal com almoço: 8h trabalhadas, saldo 0
+let st = { recs: [{ s: T(SEG, 8), e: T(SEG, 12) }, { s: T(SEG, 13), e: T(SEG, 17) }], marks: {}, cfg: cfg() };
+let d = day(st, SEG); assert.strictEqual(d.worked, 480); assert.strictEqual(d.bal, 0);
+
+// 2. hora extra em dia útil → 50%
+st.recs = [{ s: T(SEG, 8), e: T(SEG, 17, 30) }];
+d = day(st, SEG); assert.strictEqual(d.bal, 90); assert.strictEqual(d.he1, 90); assert.strictEqual(d.he2, 0);
+
+// 3. tolerância: 5 min a menos não desconta; 11 min a menos desconta inteiro
+st.recs = [{ s: T(SEG, 8), e: T(SEG, 15, 55) }]; assert.strictEqual(day(st, SEG).bal, 0);
+st.recs = [{ s: T(SEG, 8), e: T(SEG, 15, 49) }]; assert.strictEqual(day(st, SEG).bal, -11);
+
+// 4. plantão noturno sáb 19h → dom 7h: conta no sábado, 7h noturnas (22h–5h)
+st.recs = [{ s: T(SAB, 19), e: T(DOM, 7) }];
+d = day(st, SAB); assert.strictEqual(d.worked, 720); assert.strictEqual(d.night, 420); assert.strictEqual(d.he1, 720);
+assert.strictEqual(day(st, DOM).has, false);
+// com hora ficta: 420 min noturnos valem 480 → +60
+st.cfg.ficta = true; d = day(st, SAB); assert.strictEqual(d.worked, 780); assert.strictEqual(d.ficta, 60); st.cfg.ficta = false;
+
+// 5. plantão de domingo 7h–19h → 100%
+st.recs = [{ s: T(DOM, 7), e: T(DOM, 19) }];
+d = day(st, DOM); assert.strictEqual(d.he2, 720); assert.strictEqual(d.he1, 0); assert.strictEqual(d.night, 0);
+
+// 6. marcações: feriado sem trabalho = 0; falta = −jornada; atestado = 0; trabalho no feriado = 100%
+st.recs = []; st.marks = { [SEG]: 'feriado' }; assert.strictEqual(day(st, SEG).bal, 0);
+st.marks = { [SEG]: 'falta' }; assert.strictEqual(day(st, SEG).bal, -480);
+st.marks = { [SEG]: 'fjust' }; assert.strictEqual(day(st, SEG).bal, 0);
+st.marks = { [SEG]: 'feriado' }; st.recs = [{ s: T(SEG, 8), e: T(SEG, 12) }]; assert.strictEqual(day(st, SEG).he2, 240);
+
+// 7. sobreaviso não entra no banco
+st = { recs: [{ s: T(SEG, 8), e: T(SEG, 16), t: 'w' }, { s: T(SEG, 18), e: T(SEG, 23, 59) + 60000, t: 's' }], marks: {}, cfg: cfg() };
+d = day(st, SEG); assert.strictEqual(d.sob, 360); assert.strictEqual(d.bal, 0);
+
+// 8. registro em andamento conta até agora
+st.recs = [{ s: T(SEG, 8), e: null }];
+assert.strictEqual(day(st, SEG, T(SEG, 10)).worked, 120);
+
+// 9. banco: soma só dias com registro/marcação, desde o primeiro
+st.recs = [{ s: T(SEG, 8), e: T(SEG, 18) }, { s: T(SAB, 19), e: T(DOM, 7) }]; st.marks = { '2026-12-30': 'falta' };
+assert.strictEqual(C.banco(st, T('2027-01-10', 12)), 120 - 480 + 720);
+st.cfg.inicio = '2026-12-31'; assert.strictEqual(C.banco(st, T('2027-01-10', 12)), 720);
+
+// 10. leitura de horas e formatação
+assert.strictEqual(C.parseDur('8'), 480); assert.strictEqual(C.parseDur('8:30'), 510); assert.strictEqual(C.parseDur('8h30'), 510);
+assert.strictEqual(C.parseDur('7,5'), 450); assert.strictEqual(C.parseDur('24'), 1440); assert.ok(isNaN(C.parseDur('abc')));
+assert.strictEqual(C.fmt(90, true), '+1h30'); assert.strictEqual(C.fmt(-45, true), '−0h45'); assert.strictEqual(C.fmt(0, true), '0h00');
+
+console.log('Todos os testes de cálculo passaram.');
