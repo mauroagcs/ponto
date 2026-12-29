@@ -81,6 +81,11 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 .acts .del{color:var(--neg)}
 .acts .del.arm{background:var(--neg);color:#fff;border-color:var(--neg)}
 .err{color:var(--neg);font-size:14px;min-height:20px;margin-top:6px}
+.tpick{display:flex;align-items:center;justify-content:center;gap:10px;margin:18px 0 8px}
+.tpick button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);font-size:28px;color:var(--pri);touch-action:manipulation}
+.tpick input{width:64px;font-size:34px;font-weight:700;text-align:center;padding:6px 0;font-variant-numeric:tabular-nums}
+.tpick b{font-size:30px}
+.sub{color:var(--mut);margin:0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 80px);background:#1f2a28;color:#fff;padding:10px 14px;border-radius:12px;display:flex;gap:14px;align-items:center;z-index:20;max-width:92vw;visibility:hidden}
 #toast.show{visibility:visible}
 #toast button{color:#5eead4;font-weight:700}
@@ -397,15 +402,64 @@ function openSheet(rec){
 }
 
 // ---------- ações ----------
+// Abre a janela de registro com a hora atual; a pessoa ajusta e confirma.
 function punch(type){
-  const t = floorMin(now()), o = openRec(type), snap = snapshot();
-  if (o){
-    if (t <= o.s){ st.recs = st.recs.filter(x => x !== o); return commit('Registro de menos de 1 minuto descartado', snap); }
-    o.e = t; ui.day = dkey(o.s);
-    return commit((type === 's' ? 'Sobreaviso encerrado' : 'Saída registrada') + ' às ' + hm(t), snap);
-  }
-  st.recs.push({ id: uid(), t: type, s: t, e: null, n: '' }); ui.day = dkey(t);
-  commit((type === 's' ? 'Sobreaviso iniciado' : 'Entrada registrada') + ' às ' + hm(t), snap);
+  const o = openRec(type), closing = !!o, t0 = floorMin(now());
+  const title = type === 's' ? (closing ? 'Encerrar sobreaviso' : 'Iniciar sobreaviso') : (closing ? 'Registrar saída' : 'Registrar entrada');
+  const today = dkey(t0), yest = addDays(today, -1);
+  const dlab = k => { const d = kdate(k); return WD[d.getDay()].toLowerCase() + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth()+1); };
+  let mins = new Date(t0).getHours() * 60 + new Date(t0).getMinutes();
+  const ov = document.createElement('div');
+  ov.className = 'ovl';
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+    <h2>${title}</h2>
+    <p class="sub" id="pDate">${dlab(today)}</p>
+    ${closing ? `<p class="sub">Início: ${dlab(dkey(o.s))} às ${hm(o.s)}</p>` : ''}
+    <div class="tpick">
+      <button data-p="-" aria-label="Um minuto a menos">−</button>
+      <input id="pH" inputmode="numeric" maxlength="2" aria-label="Hora" autocomplete="off">
+      <b>:</b>
+      <input id="pM" inputmode="numeric" maxlength="2" aria-label="Minuto" autocomplete="off">
+      <button data-p="+" aria-label="Um minuto a mais">+</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="pY"> Do dia anterior (${dlab(yest)})</label>
+    <label class="f" for="pN">Observação</label><input id="pN" maxlength="120" autocomplete="off" value="${closing ? esc(o.n || '') : ''}">
+    <div class="err" id="pErr"></div>
+    <div class="acts"><button data-p="cancel">Cancelar</button><button class="ok" data-p="ok">Registrar</button></div>
+  </div>`;
+  document.body.appendChild(ov);
+  const $ = s => ov.querySelector(s), H = $('#pH'), M = $('#pM'), Y = $('#pY');
+  const show = () => { H.value = pad(Math.floor(mins / 60)); M.value = pad(mins % 60); };
+  const read = () => {   // lê o que foi digitado; devolve false se inválido
+    const h = parseInt(H.value, 10), m = parseInt(M.value, 10);
+    if (isNaN(h) || isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return false;
+    mins = h * 60 + m; return true;
+  };
+  show();
+  $('#pDate').textContent = dlab(today);
+  Y.addEventListener('change', () => { $('#pDate').textContent = dlab(Y.checked ? yest : today); });
+  [H, M].forEach(i => i.addEventListener('blur', () => { if (read()) show(); }));
+  let done = false;
+  const close = () => { if (!done){ done = true; ov.remove(); } };
+  ov.addEventListener('click', ev => {
+    if (ev.target === ov) return close();
+    const b = ev.target.closest('button[data-p]'); if (!b) return;
+    const p = b.dataset.p, err = $('#pErr');
+    if (p === 'cancel') return close();
+    if (p === '-' || p === '+'){ read(); mins = (mins + (p === '+' ? 1 : -1) + 1440) % 1440; return show(); }
+    if (!read()) return err.textContent = 'Hora inválida: use de 00:00 a 23:59.';
+    const d = kdate(Y.checked ? yest : today);
+    const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(mins / 60), mins % 60).getTime();
+    const note = $('#pN').value.trim(), snap = snapshot();
+    if (closing){
+      if (t <= o.s) return err.textContent = 'A saída precisa ser depois do início (' + hm(o.s) + ').';
+      if (t - o.s > 48 * 60 * MIN) return err.textContent = 'Mais de 48 horas desde o início: confira a data.';
+      o.e = t; o.n = note; ui.day = dkey(o.s); close();
+      return commit((type === 's' ? 'Sobreaviso encerrado' : 'Saída registrada') + ' às ' + hm(t), snap);
+    }
+    st.recs.push({ id: uid(), t: type, s: t, e: null, n: note }); ui.day = dkey(t); close();
+    commit((type === 's' ? 'Sobreaviso iniciado' : 'Entrada registrada') + ' às ' + hm(t), snap);
+  });
 }
 function printReport(){
   const [k1, k2] = relRange(), r = rangeCalc(st, k1, k2, now()), days = r.days.filter(d => d.has);
