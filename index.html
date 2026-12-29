@@ -13,8 +13,8 @@
 <meta name="claude:search" content="Aplicativo pessoal de controle de ponto e banco de horas para celular. A pessoa registra entrada, saída e sobreaviso com um toque, edita registros e vê saldo do dia, da semana e do mês, com horas extras, adicional noturno e hora ficta. Visual limpo em verde-petróleo, com abas Ponto, Relatório e Ajustes. Também chamado de relógio de ponto, time tracker ou banco de horas.">
 
 <style>
-:root{color-scheme:light dark;--bg:#f3f5f4;--card:#fff;--tx:#14201e;--mut:#5f6f6c;--line:#dfe5e3;--pri:#0f766e;--pri-tx:#fff;--pos:#15803d;--neg:#b91c1c;--warn:#a16207}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1413;--card:#17211f;--tx:#e6eeec;--mut:#9aaba7;--line:#2a3734;--pri:#14b8a6;--pri-tx:#04201d;--pos:#4ade80;--neg:#f87171;--warn:#facc15}}
+:root{color-scheme:light dark;--bg:#f3f5f4;--card:#fff;--tx:#14201e;--mut:#5f6f6c;--line:#dfe5e3;--pri:#0f766e;--pri-tx:#fff;--pos:#15803d;--neg:#b91c1c;--neg-bg:#b91c1c;--warn:#a16207}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1413;--card:#17211f;--tx:#e6eeec;--mut:#9aaba7;--line:#2a3734;--pri:#14b8a6;--pri-tx:#04201d;--pos:#4ade80;--neg:#f87171;--neg-bg:#dc2626;--warn:#facc15}}
 *{box-sizing:border-box;touch-action:manipulation}  /* sem zoom de toque duplo; pinça e rolagem continuam */
 html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 84px)}
@@ -24,7 +24,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;-webki
 .btn{display:block;width:100%;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
 .btn+.btn{margin-top:8px}
 .punch{display:block;width:100%;min-height:68px;border-radius:16px;background:var(--pri);color:var(--pri-tx);font-size:20px;font-weight:700;margin-top:12px}
-.punch.out{background:var(--neg);color:#fff}
+.punch.out{background:var(--neg-bg);color:#fff}
 .ghost{display:block;width:100%;padding:10px;margin-top:8px;border-radius:12px;border:1px dashed var(--line);color:var(--mut);font-size:15px}
 .ghost.on{border-style:solid;border-color:var(--warn);color:var(--warn);font-weight:600}
 .clock{font-size:44px;font-weight:700;letter-spacing:-1px;text-align:center;font-variant-numeric:tabular-nums}
@@ -52,7 +52,7 @@ input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--p
 .row{display:flex;gap:8px;align-items:center}
 .row>*{flex:1;min-width:0}
 .seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;margin-bottom:10px}
-.seg button{flex:1;padding:9px;border-radius:10px;font-weight:600;color:var(--mut)}
+.seg button{flex:1;padding:11px 6px;min-height:44px;border-radius:10px;font-weight:600;color:var(--mut)}
 .seg button.on{background:var(--card);color:var(--tx);box-shadow:0 1px 3px #0002}
 .lines div{display:flex;justify-content:space-between;padding:7px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .lines div:last-child{border-bottom:0}
@@ -79,7 +79,7 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 .acts button{flex:1;padding:12px;border-radius:12px;font-weight:700;border:1px solid var(--line)}
 .acts .ok{background:var(--pri);color:var(--pri-tx);border-color:var(--pri)}
 .acts .del{color:var(--neg)}
-.acts .del.arm{background:var(--neg);color:#fff;border-color:var(--neg)}
+.acts .del.arm,.mini.arm{background:var(--neg-bg);color:#fff;border-color:var(--neg-bg)}
 .err{color:var(--neg);font-size:14px;min-height:20px;margin-top:6px}
 .tpick{display:flex;align-items:center;justify-content:center;gap:10px;margin:18px 0 8px}
 .tpick button{width:52px;height:52px;border-radius:14px;border:1px solid var(--line);font-size:28px;color:var(--pri);touch-action:manipulation}
@@ -93,18 +93,20 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 .cd span{font-size:13px}
 .cd.hoje{outline:2px solid var(--pri);outline-offset:-2px}
 .cd i,.dot{font-style:normal;color:#fff;font-weight:700;border-radius:5px}
-.cd i{font-size:10px;line-height:15px;padding:0 5px}
+.cd i{font-size:11.5px;line-height:16px;padding:0 5px}
 .dot{display:inline-block;font-size:12px;padding:1px 6px;margin-right:6px}
 .mrow{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
-.mini{padding:7px 10px;border-radius:10px;border:1px solid var(--line);font-size:13px;font-weight:600}
-.lnk{color:var(--pri);font-weight:600;padding:6px 2px}
+.mini{min-height:44px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);font-size:13px;font-weight:600}
+.lnk{color:var(--pri);font-weight:600;padding:6px 4px;min-height:44px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chip{padding:10px 14px;border-radius:99px;border:2px solid var(--line);font-weight:600}
+.chip{padding:10px 14px;border-radius:99px;border:2px solid var(--line);font-weight:600;min-height:44px}
+.chip:disabled{opacity:.55}
 .esc{color:var(--mut);font-size:14px;margin:-2px 0 10px;text-align:center}
 .dpick{position:relative;border:1px solid var(--line);border-radius:12px}
 .dpick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;padding:0;min-height:0;border:0}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 80px);background:#1f2a28;color:#fff;padding:10px 14px;border-radius:12px;display:flex;gap:14px;align-items:center;z-index:20;max-width:92vw;visibility:hidden}
 #toast.show{visibility:visible}
+body:has(.ovl) #toast{bottom:auto;top:calc(env(safe-area-inset-top) + 12px)}
 #toast{touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 #toast button{color:#5eead4;font-weight:700}
 #print{display:none}
@@ -127,7 +129,7 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
   <button data-tab="rel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Relatório</button>
   <button data-tab="cfg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Ajustes</button>
 </nav>
-<div id="toast"><span id="toastMsg"></span><button id="toastUndo">Desfazer</button></div>
+<div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastUndo">Desfazer</button></div>
 <div id="print"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <script>
@@ -179,7 +181,9 @@ function dayCalc(st, k, now, recs, k0){
   const ficta = c.ficta ? night / 7 : 0;          // 52min30s noturnos valem 1h → +1/7
   worked += ficta;
   const wd = wday(k);
-  const has = recs.length > 0 || !!mark || (sem && !!k0 && k0 <= k && k <= dkey(now));
+  // com carga semanal só contam dias entre o início do banco e hoje (dia futuro ou anterior não desconta carga)
+  const dentro = !!k0 && k0 <= k && k <= dkey(now);
+  const has = sem ? dentro : recs.length > 0 || !!mark;
   // com carga semanal, feriado não abate a carga (plantão em feriado é trabalho normal); férias e atestado abatem
   const folga = mark === 'ferias' || mark === 'fjust' || (!sem && mark === 'feriado');
   let exp = folga ? 0 : sem ? c.semanal / 7 : expDay(st, k);
@@ -206,12 +210,14 @@ function rangeCalc(st, k1, k2, now){
 }
 // carga da semana de domingo k1 a sábado: férias e atestado abatem 1/7 por dia
 function cargaSemana(st, k1){
-  let n = 0;
-  for (let i = 0; i < 7; i++){ const m = st.marks[addDays(k1, i)]; if (m === 'ferias' || m === 'fjust') n++; }
+  const k0 = st.cfg.inicio || firstKey(st); let n = 0;   // dias antes do início do banco também não contam
+  for (let i = 0; i < 7; i++){ const k = addDays(k1, i), m = st.marks[k]; if (m === 'ferias' || m === 'fjust' || !k0 || k < k0) n++; }
   return st.cfg.semanal * (7 - n) / 7;
 }
 // minutos noturnos de um plantão da escala no dia k
-function shiftNight(k, t){ const s = kdate(k).getTime() + toMin(t.ini) * MIN; return nightMin(s, s + shiftMin(t) * MIN); }
+function shiftNight(k, t){ const d = kdate(k), [h, m] = t.ini.split(':').map(Number);
+  const s = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime();   // hora de parede: certo também na troca de horário de verão
+  return nightMin(s, s + shiftMin(t) * MIN); }
 // valor da hora = salário ÷ (horas semanais × 5), como a CLT faz para o mensalista
 function valorHora(c){
   const w = c.semanal > 0 ? c.semanal : c.modo === 'fixa' ? c.sched.reduce((a, b) => a + b, 0) : 0;
@@ -237,7 +243,7 @@ function parseDur(t){
   return NaN;
 }
 function fmt(min, sign){
-  const neg = min < 0; let a = Math.round(Math.abs(min));
+  let a = Math.round(Math.abs(min)); const neg = min < 0 && a > 0;   // nada de "−0h00"
   const s = Math.floor(a / 60) + 'h' + pad(a % 60);
   return (neg ? '−' : (sign && a ? '+' : '')) + s;
 }
@@ -254,25 +260,53 @@ let st, ui = { tab:'dia', day:null, relMode:'mes', relRef:null, p1:'', p2:'', ca
 let undoSnap = null, toastT = 0;
 
 function load(){
-  let d = null;
-  try { d = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch(e) {}
+  let d = null; const raw = localStorage.getItem(KEY);
+  try { d = JSON.parse(raw || 'null'); }
+  catch(e) { try { localStorage.setItem(KEY + '.corrompido', raw); } catch(_) {} }   // guarda o original antes de qualquer save por cima
   st = migrate(d);
 }
+// Lê dados salvos ou importados aceitando só o que tem formato válido: um backup ruim não pode travar o app.
 function migrate(d){
   d = d && typeof d === 'object' ? d : {};
-  const E = d.escala && typeof d.escala === 'object' ? d.escala : {};
-  return { v:1, recs: Array.isArray(d.recs) ? d.recs.filter(r => r && typeof r.s === 'number') : [],
-           marks: d.marks && typeof d.marks === 'object' ? d.marks : {},
-           turnos: Array.isArray(d.turnos) ? d.turnos : DEF_TURNOS.map(t => Object.assign({}, t)),
-           escala: { semanal: Array.isArray(E.semanal) ? E.semanal : [], dias: E.dias && typeof E.dias === 'object' ? E.dias : {} },
-           cfg: Object.assign({}, DEF_CFG, d.cfg || {}, { sched: (d.cfg && Array.isArray(d.cfg.sched) && d.cfg.sched.length === 7) ? d.cfg.sched : DEF_CFG.sched.slice() }) };
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x), num = x => typeof x === 'number' && isFinite(x);
+  const okId = x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x), okK = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+  const okT = t => obj(t) && /^\d\d:\d\d$/.test(t.ini) && /^\d\d:\d\d$/.test(t.fim) && toMin(t.ini) < 1440 && toMin(t.fim) < 1440;
+  const txt = (x, n) => typeof x === 'string' ? x.slice(0, n) : '';
+  const recs = (Array.isArray(d.recs) ? d.recs : [])
+    .filter(r => obj(r) && num(r.s) && (r.e == null || (num(r.e) && r.e > r.s && r.e - r.s <= 7 * 1440 * MIN)))
+    .map(r => ({ id: okId(r.id) ? r.id : uid(), t: r.t === 's' ? 's' : 'w', s: r.s, e: r.e == null ? null : r.e, n: txt(r.n, 120) }));
+  const marks = {};
+  if (obj(d.marks)) for (const k in d.marks) if (okK(k) && MARKS[d.marks[k]] && d.marks[k]) marks[k] = d.marks[k];
+  const turnos = Array.isArray(d.turnos) ? d.turnos.filter(t => okT(t) && okId(t.id)).map(t => ({ id: t.id, nome: txt(t.nome, 24) || 'Turno', ini: t.ini, fim: t.fim }))
+                                         : DEF_TURNOS.map(t => Object.assign({}, t));
+  const E = obj(d.escala) ? d.escala : {}, dias = {};
+  const semanal = (Array.isArray(E.semanal) ? E.semanal : [])
+    .filter(r => obj(r) && okId(r.id) && Number.isInteger(r.wd) && r.wd >= 0 && r.wd <= 6 && okId(r.tid) && okK(r.desde) && (r.ate == null || okK(r.ate)))
+    .map(r => r.ate == null ? { id: r.id, wd: r.wd, tid: r.tid, desde: r.desde } : { id: r.id, wd: r.wd, tid: r.tid, desde: r.desde, ate: r.ate });
+  if (obj(E.dias)) for (const k in E.dias){
+    const o = E.dias[k]; if (!okK(k) || !obj(o)) continue;
+    const add = (Array.isArray(o.add) ? o.add : []).filter(a => okId(a) || okT(a)).map(a => typeof a === 'string' ? a : { nome: txt(a.nome, 24) || 'Personalizado', ini: a.ini, fim: a.fim });
+    const rem = (Array.isArray(o.rem) ? o.rem : []).filter(okId), v = {};
+    if (add.length) v.add = add; if (rem.length) v.rem = rem;
+    if (add.length || rem.length) dias[k] = v;
+  }
+  const c = Object.assign({}, DEF_CFG, obj(d.cfg) ? d.cfg : {});
+  for (const f of ['tol','he1','he2','semanal','salario','adn']) if (!num(c[f]) || c[f] < 0) c[f] = DEF_CFG[f];
+  c.sched = Array.isArray(c.sched) && c.sched.length === 7 && c.sched.every(v => num(v) && v >= 0 && v <= 1440) ? c.sched.slice() : DEF_CFG.sched.slice();
+  c.nome = txt(c.nome, 80); c.inicio = okK(c.inicio) ? c.inicio : ''; c.ficta = c.ficta === true;
+  if (c.modo !== 'escala') c.modo = 'fixa'; if (c.comp !== 'he') c.comp = 'banco';
+  return { v:1, recs, marks, turnos, escala: { semanal, dias }, cfg: c };
 }
 function save(){
-  try { localStorage.setItem(KEY, JSON.stringify(st)); }
-  catch(e) { toast('Não consegui salvar neste aparelho. Exporte um backup.'); }
+  try { localStorage.setItem(KEY, JSON.stringify(st)); return true; }
+  catch(e) { return false; }
 }
 function snapshot(){ return JSON.stringify(st); }
-function commit(msg, snap){ save(); render(); if (snap){ undoSnap = snap; toast(msg, true); } else if (msg) toast(msg); }
+function commit(msg, snap, soon){
+  const ok = save(); soon ? renderSoon() : render();
+  if (!ok) return toast('Não consegui salvar neste aparelho. Exporte um backup.');
+  if (snap){ undoSnap = snap; toast(msg, true); } else if (msg) toast(msg);
+}
 function toast(msg, undo){
   const t = document.getElementById('toast');
   document.getElementById('toastMsg').textContent = msg;
@@ -324,6 +358,17 @@ const floorMin = ms => Math.floor(ms / MIN) * MIN;
 const hm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const sgn = v => v > 0.5 ? 'pos' : v < -0.5 ? 'neg' : '';
 const openRec = t => st.recs.find(r => r.e == null && (r.t || 'w') === t);
+// outro registro do mesmo tipo que se sobrepõe a [s, e] (e null = em andamento): contaria as horas em dobro
+function conflito(s, e, tp, id){
+  const fim = e == null ? Math.max(s + 1, now()) : e;
+  const x = st.recs.find(x => x.id !== id && (x.t || 'w') === tp && x.s < fim && s < recEnd(x, now()));
+  return x ? 'Sobrepõe o registro de ' + WD[new Date(x.s).getDay()].toLowerCase() + ' ' + pad(new Date(x.s).getDate()) + '/' + pad(new Date(x.s).getMonth() + 1)
+           + ', ' + hm(x.s) + '–' + (x.e == null ? 'em andamento' : hm(x.e)) + '. Ajuste os horários.' : '';
+}
+const futuro = ms => ms > now() + MIN;
+// início e fim (ms) de um plantão da escala no dia k
+function turnoMs(k, t){ const d = kdate(k), [h, m] = t.ini.split(':').map(Number);
+  const s = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime(); return [s, s + shiftMin(t) * MIN]; }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function dlabel(k){
   const d = kdate(k), t = dkey(now());
@@ -338,15 +383,29 @@ function parseLocal(v){
 
 // ---------- telas ----------
 function render(){
+  const hoje = dkey(now());
+  if (!ui.day || ui.day === ui.hoje) ui.day = hoje;   // app aberto de um dia para o outro: acompanha o dia novo
+  ui.hoje = hoje;
+  const a = document.activeElement;   // tocar num botão no iPhone não tira o foco: o blur salva o campo antes de redesenhar
+  if (a && a !== document.body && a.closest && a.closest('#app')) a.blur();
   document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
   const app = document.getElementById('app');
   app.innerHTML = ui.tab === 'dia' ? viewDia() : ui.tab === 'rel' ? viewRel() : viewCfg();
+}
+// redesenha só quando nenhum campo estiver em uso: redesenhar já apagaria o campo que o dedo acabou de tocar e fecharia o teclado
+function renderSoon(){
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('#app') && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) a.addEventListener('blur', () => setTimeout(renderSoon, 0), { once: true });
+    else render();
+  }, 0);
 }
 function viewDia(){
   const t = now(), w = openRec('w'), s = openRec('s'), b = banco(st, t);
   if (!ui.day) ui.day = dkey(t);
   const d = rangeCalc(st, ui.day, ui.day, t).days[0];
-  const status = w ? 'Trabalhando desde ' + hm(w.s) + (dkey(w.s) !== dkey(t) ? ' de ontem' : '') + ' · ' + fmt((t - w.s) / MIN)
+  const status = w ? 'Trabalhando desde ' + hm(w.s) + (dkey(w.s) !== dkey(t) ? (dkey(w.s) === addDays(dkey(t), -1) ? ' de ontem' : ' de ' + dlabel(dkey(w.s))) : '') + ' · ' + fmt((t - w.s) / MIN)
+                   + (t - w.s > 24 * 60 * MIN ? ' — esqueceu de registrar a saída?' : '')
                : s ? 'Em sobreaviso desde ' + hm(s.s) : 'Fora do trabalho';
   const recs = d.recs.slice().sort((a, b) => a.s - b.s);
   const ex = [], sem = st.cfg.semanal > 0;
@@ -371,11 +430,11 @@ function viewDia(){
     <div class="trio">
       <div><small>Trabalhado</small><b>${fmt(d.worked)}</b></div>
       ${sem ? `<div><small>Na escala</small><b>${fmt(expDay(st, ui.day))}</b></div>
-      <div><small>Semana · de ${fmt(wk.carga)}</small><b>${fmt(wk.worked)}</b></div>`
+      <div><small>Na semana</small><b>${fmt(wk.worked)}</b></div>`
       : `<div><small>Previsto</small><b>${fmt(d.has ? d.exp : expDay(st, ui.day))}</b></div>
       <div><small>Saldo</small><b class="${sgn(d.bal)}">${d.has ? fmt(d.bal, true) : '—'}</b></div>`}
     </div>
-    ${sem ? `<div class="esc">Semana de domingo a sábado: ${wk.worked < wk.carga - 0.5 ? 'faltam ' + fmt(wk.carga - wk.worked) : wk.worked > wk.carga + 0.5 ? '<b class="pos">' + fmt(wk.worked - wk.carga, true) + '</b> além da carga' : 'carga cumprida'}</div>` : ''}
+    ${sem ? `<div class="esc">Semana (dom–sáb), carga ${fmt(wk.carga).replace('h00', 'h')}: ${wk.worked < wk.carga - 0.5 ? 'faltam ' + fmt(wk.carga - wk.worked) : wk.worked > wk.carga + 0.5 ? '<b class="pos">' + fmt(wk.worked - wk.carga, true) + '</b> além da carga' : 'carga cumprida'}</div>` : ''}
     ${ex.length ? `<div class="extras">${ex.map(esc).join(' · ')}</div>` : ''}
     <ul class="recs">${recs.length ? recs.map(r => `<li data-act="edit" data-id="${r.id}">
         <span>${hm(r.s)} → ${r.e == null ? '<i>em andamento</i>' : hm(r.e) + (dkey(r.e) !== dkey(r.s) ? ' (+1)' : '')}${r.t === 's' ? '<span class="tag">sobreaviso</span>' : ''}${r.n ? `<br><span class="note">${esc(r.n)}</span>` : ''}</span>
@@ -398,7 +457,7 @@ function rangeLabel(k1, k2){
   return f(k1) + ' a ' + f(k2) + '/' + kdate(k2).getFullYear();
 }
 function summaryLines(r){
-  const c = st.cfg, vh = valorHora(c), L = [['Trabalhado', fmt(r.worked)], [c.semanal > 0 ? 'Carga do período' : 'Previsto', fmt(r.exp)]];
+  const c = st.cfg, vh = valorHora(c), L = [[c.ficta ? 'Trabalhado (com hora ficta)' : 'Trabalhado', fmt(r.worked)], [c.semanal > 0 ? 'Carga do período' : 'Previsto', fmt(r.exp)]];
   if (isHE()) L.push(['Hora extra ' + c.he1 + '%', fmt(r.he1)], ['Hora extra ' + c.he2 + '% (dom./feriado)', fmt(r.he2)]);
   L.push(['Horas noturnas (22h–5h)', fmt(r.night) + (c.ficta ? ' · ficta +' + fmt(r.ficta) : '')]);
   if (r.sob > 0.5) L.push(['Sobreaviso', fmt(r.sob) + ' · equivale a ' + fmt(r.sob / 3)]);
@@ -412,10 +471,10 @@ const showDay = d => d.recs.length > 0 || !!d.mark;   // na lista: dias com regi
 function dayBatidas(d){ return d.recs.slice().sort((a, b) => a.s - b.s).map(r => hm(r.s) + '–' + (r.e == null ? '…' : hm(r.e)) + (r.t === 's' ? ' (SA)' : '')).join(', '); }
 function viewRel(){
   const [k1, k2] = relRange(), r = rangeCalc(st, k1, k2, now());
-  const days = r.days.filter(showDay);
+  const days = r.days.filter(showDay), sem = st.cfg.semanal > 0;
   return `<h1>Relatório</h1>
   <div class="seg">${[['semana','Semana'],['mes','Mês'],['periodo','Período']].map(([v, l]) => `<button data-act="mode" data-v="${v}" class="${ui.relMode === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-  ${ui.relMode === 'periodo' ? `<div class="row" style="margin-bottom:10px"><input type="date" id="p1" value="${k1}"><input type="date" id="p2" value="${k2}"></div>`
+  ${ui.relMode === 'periodo' ? `<div class="row" style="margin-bottom:10px"><div><label class="f" for="p1">De</label><input type="date" id="p1" value="${k1}"></div><div><label class="f" for="p2">Até</label><input type="date" id="p2" value="${k2}"></div></div>`
    : `<div class="nav"><button class="arr" data-act="prevper" aria-label="Anterior">‹</button><div class="lbl">${rangeLabel(k1, k2)}</div><button class="arr" data-act="nextper" aria-label="Próximo">›</button></div>`}
   <section class="card">
     <div class="big"><small>Saldo do período</small><b class="${sgn(r.bal)}">${fmt(r.bal, true)}</b></div>
@@ -423,7 +482,8 @@ function viewRel(){
   </section>
   <button class="btn" data-act="print">Gerar PDF do extrato</button>
   <section class="card" style="margin-top:12px">
-    <ul class="days">${days.length ? days.map(d => `<li data-act="goto" data-k="${d.k}"><span>${WD[wday(d.k)]} ${pad(kdate(d.k).getDate())}/${pad(kdate(d.k).getMonth()+1)}</span><span class="b">${d.mark ? MARKS[d.mark] + (d.recs.length ? ' · ' : '') : ''}${esc(dayBatidas(d))}</span><b class="${sgn(d.bal)}">${fmt(d.bal, true)}</b></li>`).join('') : '<li class="empty" style="display:block;cursor:default">Sem registros no período</li>'}</ul>
+    <ul class="days">${days.length ? days.map(d => `<li data-act="goto" data-k="${d.k}"><span>${WD[wday(d.k)]} ${pad(kdate(d.k).getDate())}/${pad(kdate(d.k).getMonth()+1)}</span><span class="b">${d.mark ? MARKS[d.mark] + (d.recs.length ? ' · ' : '') : ''}${esc(dayBatidas(d))}</span>${sem ? `<b>${fmt(d.worked)}</b>` : `<b class="${sgn(d.bal)}">${fmt(d.bal, true)}</b>`}</li>`).join('') : '<li class="empty" style="display:block;cursor:default">Sem registros no período</li>'}</ul>
+    ${sem && days.length ? '<p class="hint">Com carga semanal, cada dia mostra o trabalhado; o saldo é o do resumo acima.</p>' : ''}
   </section>`;
 }
 function viewCfg(){
@@ -433,7 +493,7 @@ function viewCfg(){
     <b>Horas previstas</b>
     <label class="f" for="semanal">Carga horária semanal (horas)</label>
     <input id="semanal" inputmode="decimal" placeholder="Ex.: 24, 40, 44" value="${sem ? fmt(c.semanal).replace('h', ':').replace(':00', '') : ''}" autocomplete="off">
-    <p class="hint">${sem ? 'O saldo é pela semana, de domingo a sábado: cada dia desconta ' + fmt(c.semanal / 7) + ' (' + fmt(c.semanal).replace('h00', 'h') + ' ÷ 7) e no fim da semana fica só o que passou ou faltou da carga. A jornada ou escala abaixo serve para organizar os plantões e prever o noturno.'
+    <p class="hint">${sem ? 'Saldo semanal (dom–sáb): cada dia desconta ' + fmt(c.semanal / 7) + '. A escala abaixo organiza os plantões e prevê o noturno.'
       : 'Em branco: o saldo é dia a dia, pelo previsto abaixo.'}</p>
     <div class="seg" style="margin-top:8px">${[['fixa','Jornada fixa'],['escala','Escala de plantões']].map(([v, l]) => `<button data-act="modo" data-v="${v}" class="${c.modo === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${c.modo === 'escala' ? `<p class="hint">${sem ? 'Os plantões' : 'O previsto de cada dia'} vem do calendário abaixo.</p>` : `
@@ -446,7 +506,7 @@ function viewCfg(){
   ${c.modo === 'escala' ? viewEscala() : ''}
   <section class="card">
     <b>Horas a mais</b>
-    <div class="seg" style="margin-top:8px">${[['banco','Faço banco de horas'],['he','Recebo hora extra']].map(([v, l]) => `<button data-act="comp" data-v="${v}" class="${c.comp === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="seg" style="margin-top:8px">${[['banco','Banco de horas'],['he','Hora extra paga']].map(([v, l]) => `<button data-act="comp" data-v="${v}" class="${c.comp === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${isHE() ? `<div class="row"><div><label class="f" for="he1">Hora extra comum (%)</label><input id="he1" type="number" inputmode="numeric" value="${c.he1}"></div>
     <div><label class="f" for="he2">Domingo/feriado (%)</label><input id="he2" type="number" inputmode="numeric" value="${c.he2}"></div></div>`
     : '<p class="hint">As horas a mais vão para o banco, 1 por 1. As que faltarem descontam dele.</p>'}
@@ -500,25 +560,26 @@ function viewEscala(){
     const k = dkey(new Date(y, m, day).getTime()), es = escalaDia(st, k);
     tot += es.reduce((a, x) => a + shiftMin(x.t), 0);
     noit += es.reduce((a, x) => a + shiftNight(k, x.t), 0);
-    cells += `<button class="cd ${k === today ? 'hoje' : ''}" data-act="calday" data-k="${k}"><span>${day}</span>${es.map(x => `<i style="background:${cor(x.tid)}">${sig(x.t)}</i>`).join('')}</button>`;
+    cells += `<button class="cd ${k === today ? 'hoje' : ''}" data-act="calday" data-k="${k}" aria-label="${day}: ${es.length ? es.map(x => esc(x.t.nome)).join(' e ') : 'sem plantão'}"><span>${day}</span>${es.map(x => `<i style="background:${cor(x.tid)}">${sig(x.t)}</i>`).join('')}</button>`;
   }
-  return `<section class="card">
-    <b>Turnos padrão</b>
+  const carga = st.cfg.semanal * nd / 7, dif = tot - carga;
+  const turnosHtml = `<details class="card"><summary><b>Turnos padrão</b> <span class="note">${st.turnos.map(t => esc(t.nome)).join(', ')}</span></summary>
     <ul class="recs">${st.turnos.map(t => `<li data-act="turno" data-id="${t.id}"><span><i class="dot" style="background:${cor(t.id)}">${sig(t)}</i>${esc(t.nome)}</span><span class="note">${t.ini}–${t.fim} · ${fmt(shiftMin(t))}</span></li>`).join('')}</ul>
     <button class="btn" data-act="turno-new">+ Novo turno</button>
-  </section>
-  <section class="card">
+  </details>`;
+  return `<section class="card">
     <b>Calendário da escala</b>
     <p class="hint">Toque num dia para pôr ou tirar plantões. Os semanais se repetem sozinhos.</p>
     <div class="nav" style="margin-top:8px"><button class="arr" data-act="calprev" aria-label="Mês anterior">‹</button><div class="lbl">${first.toLocaleDateString('pt-BR', { month:'long', year:'numeric' })}</div><button class="arr" data-act="calnext" aria-label="Próximo mês">›</button></div>
     <div class="cal">${['D','S','T','Q','Q','S','S'].map(x => `<b>${x}</b>`).join('')}${cells}</div>
-    <p class="hint" style="text-align:center;margin-top:8px">Escalado no mês: <b>${fmt(tot)}</b> · noturno (22h–5h): <b>${fmt(noit)}</b>${st.cfg.ficta && noit ? ' (+' + fmt(noit / 7) + ' ficta)' : ''}
+    <p class="hint" style="text-align:center;margin-top:8px">Escalado no mês: <b>${fmt(tot)}</b>${st.cfg.semanal > 0 ? ` · carga ≈ ${fmt(carga)} (<b class="${sgn(dif)}">${fmt(dif, true)}</b>)` : ''}<br>Noturno (22h–5h): <b>${fmt(noit)}</b>${st.cfg.ficta && noit ? ' (+' + fmt(noit / 7) + ' ficta)' : ''}
     ${(vh => vh ? `<br>Adicional noturno previsto: <b>${brl(adnValor(noit * (st.cfg.ficta ? 8 / 7 : 1), vh))}</b>` : '')(valorHora(st.cfg))}</p>
-  </section>`;
+  </section>
+  ${turnosHtml}`;
 }
 function openEscalaSheet(k){
   const ov = document.createElement('div'), wd = wday(k);
-  ov.className = 'ovl';
+  ov.className = 'ovl'; ov.t0 = Date.now();
   const draw = (rep, pers) => {
     const es = escalaDia(st, k), o = st.escala.dias[k] || {};
     const removed = st.escala.semanal.filter(r => (o.rem || []).includes(r.id) && turno(r.tid));
@@ -527,17 +588,18 @@ function openEscalaSheet(k){
       ${es.length ? '' : '<p class="sub">Sem plantão neste dia.</p>'}
       <ul class="recs">${es.map(x => { const t = x.t; return `<li style="cursor:default;flex-wrap:wrap">
         <span><i class="dot" style="background:${cor(x.tid)}">${sig(t)}</i>${esc(t.nome)} ${t.ini}–${t.fim}${x.rid ? `<br><span class="note">repete ${todaW(wd)}</span>` : x.tid ? '' : '<br><span class="note">personalizado, só este dia</span>'}</span>
-        <span class="mrow">${x.rid ? `<button class="mini" data-e="rem" data-r="${x.rid}">Tirar só deste dia</button><button class="mini" data-e="stop" data-r="${x.rid}">Parar de repetir</button>`
+        <span class="mrow">${x.rid ? `<button class="mini" data-e="rem" data-r="${x.rid}">Tirar só deste dia</button><button class="mini" data-e="stop" data-r="${x.rid}">Parar de repetir…</button>`
                                   : `<button class="mini" data-e="unadd" data-i="${x.i}">Tirar</button>`}</span></li>`; }).join('')}</ul>
       ${removed.map(r => `<p class="sub">${esc(turno(r.tid).nome)} semanal tirado deste dia · <button class="lnk" data-e="restore" data-r="${r.id}">Pôr de volta</button></p>`).join('')}
       <label class="f">Adicionar plantão</label>
-      <div class="chips">${st.turnos.map(t => `<button class="chip" data-e="add" data-t="${t.id}" style="border-color:${cor(t.id)}">+ ${esc(t.nome)}</button>`).join('')}<button class="chip" data-e="pers" style="border-color:${cor(null)}">+ Personalizado</button></div>
+      <label class="chk" style="margin-top:0"><input type="checkbox" id="eRep" ${rep ? 'checked' : ''}> Repetir ${todaW(wd)} a partir deste dia</label>
+      <div class="chips">${st.turnos.map(t => { const tem = es.some(x => x.tid === t.id);
+        return `<button class="chip" data-e="add" data-t="${t.id}" style="border-color:${cor(t.id)}" ${tem ? 'disabled aria-disabled="true" title="Já está neste dia"' : ''}>${tem ? '✓' : '+'} ${esc(t.nome)}</button>`; }).join('')}<button class="chip" data-e="pers" style="border-color:${cor(null)}">+ Personalizado</button></div>
       ${pers ? `<div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px">
         <label class="f" for="qN">Nome do plantão</label><input id="qN" maxlength="24" autocomplete="off" placeholder="Ex.: Excepcional">
         <div class="row"><div><label class="f" for="qI">Início</label><input id="qI" type="time" value="07:00"></div><div><label class="f" for="qF">Fim</label><input id="qF" type="time" value="19:00"></div></div>
         <p class="hint" id="qD">Duração: 12h00 · vale só para este dia</p><div class="err" id="qErr"></div>
         <div class="acts"><button data-e="pcancel">Cancelar</button><button class="ok" data-e="padd">Adicionar</button></div></div>` : ''}
-      <label class="chk"><input type="checkbox" id="eRep" ${rep ? 'checked' : ''}> Repetir ${todaW(wd)} a partir deste dia</label>
       <div class="acts"><button class="ok" data-e="close">Pronto</button></div></div>`;
   };
   draw(false); document.body.appendChild(ov);
@@ -547,10 +609,15 @@ function openEscalaSheet(k){
     ov.querySelector('#qD').textContent = okHM(i.value) && okHM(f.value)
       ? 'Duração: ' + fmt(shiftMin({ ini: i.value, fim: f.value })) + (toMin(f.value) <= toMin(i.value) ? ' (vira a noite)' : '') + ' · vale só para este dia' : '';
   });
+  let armT = 0;
   ov.addEventListener('click', ev => {
     if (ev.target === ov) return ov.remove();
-    const b = ev.target.closest('button[data-e]'); if (!b) return;
+    const b = ev.target.closest('button[data-e]'); if (!b || b.disabled) return;
     const e = b.dataset.e; if (e === 'close') return ov.remove();
+    if (e === 'stop' && !b.classList.contains('arm')){   // encerra a repetição para sempre: pede um segundo toque
+      b.classList.add('arm'); b.textContent = 'Confirmar?'; clearTimeout(armT);
+      armT = setTimeout(() => { b.classList.remove('arm'); b.textContent = 'Parar de repetir…'; }, 3000); return;
+    }
     const rep = ov.querySelector('#eRep').checked;
     if (e === 'pers' || e === 'pcancel'){ draw(rep, e === 'pers'); if (e === 'pers') ov.querySelector('#qN').focus(); return; }
     let pers = null;
@@ -583,7 +650,7 @@ function openEscalaSheet(k){
 function openTurnoSheet(t){
   const isNew = !t; t = t || { id:'', nome:'', ini:'07:00', fim:'19:00' };
   const ov = document.createElement('div');
-  ov.className = 'ovl';
+  ov.className = 'ovl'; ov.t0 = Date.now();
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
     <h2>${isNew ? 'Novo turno' : 'Editar turno'}</h2>
     <label class="f" for="tN">Nome</label><input id="tN" value="${esc(t.nome)}" maxlength="24" autocomplete="off" placeholder="Ex.: Diurno">
@@ -623,9 +690,11 @@ function openTurnoSheet(t){
 function openSheet(rec){
   const isNew = !rec, t = now();
   const base = ui.day || dkey(t), d = kdate(base);
-  const r = rec || { id:'', t:'w', s: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 8).getTime(), e: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTime(), n:'' };
+  const pl = st.cfg.modo === 'escala' ? escalaDia(st, base)[0] : null, h0 = st.cfg.modo === 'escala' ? [7, 19] : [8, 12];
+  const [ps, pe] = pl ? turnoMs(base, pl.t) : [new Date(d.getFullYear(), d.getMonth(), d.getDate(), h0[0]).getTime(), new Date(d.getFullYear(), d.getMonth(), d.getDate(), h0[1]).getTime()];
+  const r = rec || { id:'', t:'w', s: ps, e: pe, n:'' };
   const o = document.createElement('div');
-  o.className = 'ovl';
+  o.className = 'ovl'; o.t0 = Date.now();
   o.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
     <h2>${isNew ? 'Novo registro' : 'Editar registro'}</h2>
     <label class="f" for="eT">Tipo</label>
@@ -654,6 +723,8 @@ function openSheet(rec){
     if (e != null && e <= s) return err.textContent = 'O fim precisa ser depois do início.';
     if (e != null && e - s > 48 * 60 * MIN) return err.textContent = 'Registro com mais de 48 horas: confira as datas.';
     if (e == null && st.recs.some(x => x.e == null && x.id !== r.id && (x.t || 'w') === tp)) return err.textContent = 'Já existe um registro desse tipo em andamento.';
+    if (futuro(s) || (e != null && futuro(e))) return err.textContent = 'Não dá para registrar horário no futuro.';
+    const cf = conflito(s, e, tp, r.id); if (cf) return err.textContent = cf;
     const snap = snapshot();
     const obj = { id: r.id || uid(), t: tp, s, e, n: o.querySelector('#eN').value.trim() };
     if (isNew) st.recs.push(obj); else st.recs = st.recs.map(x => x.id === r.id ? obj : x);
@@ -669,13 +740,19 @@ function punch(type){
   const today = dkey(t0), base = closing ? today : (ui.day || today);   // entrada: o dia que está aberto na tela
   const dlab = k => { const d = kdate(k); return WD[d.getDay()].toLowerCase() + ', ' + pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear(); };
   let mins = new Date(t0).getHours() * 60 + new Date(t0).getMinutes();
+  const kEsc = closing ? dkey(o.s) : base;   // saída: o fim do plantão do dia em que entrou
+  const sug = st.cfg.modo !== 'escala' || type === 's' ? [] : escalaDia(st, kEsc).map(({ t }) => {
+    const ms = turnoMs(kEsc, t)[closing ? 1 : 0], d = new Date(ms);
+    return { k: dkey(ms), m: d.getHours() * 60 + d.getMinutes(), lab: esc(t.nome) + ' ' + hm(ms) };
+  });
   const ov = document.createElement('div');
-  ov.className = 'ovl';
+  ov.className = 'ovl'; ov.t0 = Date.now();
   ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
     <h2>${title}</h2>
     ${closing ? `<p class="sub">Início: ${dlab(dkey(o.s))} às ${hm(o.s)}</p>` : ''}
     <label class="f" for="pD">Data</label>
     <div class="lbl dpick" style="min-height:44px;display:flex;align-items:center;justify-content:center;font-weight:600"><span id="pDate">${dlab(base)} ▾</span><input type="date" id="pD" value="${base}" aria-label="Data do registro"></div>
+    ${sug.length ? `<div class="chips" style="justify-content:center;margin-top:10px">${sug.map(s => `<button class="chip" data-p="sug" data-k="${s.k}" data-m="${s.m}">${s.lab}</button>`).join('')}</div>` : ''}
     <div class="tpick">
       <button data-p="-" aria-label="Um minuto a menos">−</button>
       <input id="pH" inputmode="numeric" maxlength="2" aria-label="Hora" autocomplete="off">
@@ -706,17 +783,21 @@ function punch(type){
     const b = ev.target.closest('button[data-p]'); if (!b) return;
     const p = b.dataset.p, err = $('#pErr');
     if (p === 'cancel') return close();
-    if (p === '-' || p === '+'){ read(); mins = (mins + (p === '+' ? 1 : -1) + 1440) % 1440; return show(); }
+    if (p === 'sug'){ day = b.dataset.k; mins = +b.dataset.m; DT.value = day; $('#pDate').textContent = dlab(day) + ' ▾'; err.textContent = ''; return show(); }
+    if (p === '-' || p === '+'){ read(); mins = Math.max(0, Math.min(1439, mins + (p === '+' ? 1 : -1))); return show(); }
     if (!read()) return err.textContent = 'Hora inválida: use de 00:00 a 23:59.';
     const d = kdate(day);
     const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(mins / 60), mins % 60).getTime();
     const note = $('#pN').value.trim(), snap = snapshot();
+    if (futuro(t)) return err.textContent = 'Não dá para registrar horário no futuro.';
     if (closing){
       if (t <= o.s) return err.textContent = 'A saída precisa ser depois do início (' + hm(o.s) + ').';
       if (t - o.s > 48 * 60 * MIN) return err.textContent = 'Mais de 48 horas desde o início: confira a data.';
+      const cf = conflito(o.s, t, type, o.id); if (cf) return err.textContent = cf;
       o.e = t; o.n = note; ui.day = dkey(o.s); close();
       return commit((type === 's' ? 'Sobreaviso encerrado' : 'Saída registrada') + ' às ' + hm(t), snap);
     }
+    const cf = conflito(t, null, type, null); if (cf) return err.textContent = cf;
     st.recs.push({ id: uid(), t: type, s: t, e: null, n: note }); ui.day = dkey(t); close();
     commit((type === 's' ? 'Sobreaviso iniciado' : 'Entrada registrada') + ' às ' + hm(t), snap);
   });
@@ -727,7 +808,7 @@ function printReport(){
    <div class="meta">Período: ${rangeLabel(k1, k2)} · gerado em ${new Date().toLocaleString('pt-BR')} · controle pessoal, sem valor de registro oficial</div>
    <table><tbody>${summaryLines(r).map(([a, b]) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`).join('')}<tr><td><b>Saldo do período</b></td><td class="n"><b>${fmt(r.bal, true)}</b></td></tr></tbody></table>
    <table><thead><tr><th>Dia</th><th>Registros</th><th class="n">Trab.</th><th class="n">Prev.</th><th class="n">Saldo</th></tr></thead><tbody>
-   ${days.map(d => `<tr><td>${WD[wday(d.k)]} ${pad(kdate(d.k).getDate())}/${pad(kdate(d.k).getMonth()+1)}</td><td>${d.mark ? MARKS[d.mark] + (d.recs.length ? ' · ' : '') : ''}${esc(dayBatidas(d))}</td><td class="n">${fmt(d.worked)}</td><td class="n">${fmt(d.exp)}</td><td class="n">${fmt(d.bal, true)}</td></tr>`).join('')}
+   ${days.map(d => `<tr><td>${WD[wday(d.k)]} ${pad(kdate(d.k).getDate())}/${pad(kdate(d.k).getMonth()+1)}</td><td>${d.mark ? MARKS[d.mark] + (d.recs.length ? ' · ' : '') : ''}${esc(dayBatidas(d))}</td><td class="n">${fmt(d.worked)}</td><td class="n">${fmt(d.exp)}</td><td class="n">${st.cfg.semanal > 0 ? '' : fmt(d.bal, true)}</td></tr>`).join('')}
    </tbody></table>`;
   window.print();
 }
@@ -743,12 +824,26 @@ async function exportBackup(){
 }
 document.getElementById('importFile').addEventListener('change', async ev => {
   const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-  try {
-    const d = JSON.parse(await f.text());
-    if (!d || !Array.isArray(d.recs)) throw 0;
-    const snap = snapshot(); st = migrate(d); ui.day = null;
-    commit('Backup importado: ' + st.recs.length + ' registros', snap);
-  } catch (e) { toast('Arquivo inválido: não é um backup do Meu Ponto.'); }
+  let novo;
+  try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.recs)) throw 0; novo = migrate(d); }
+  catch (e) { return toast('Arquivo inválido: não é um backup do Meu Ponto.'); }
+  const dd = ms => new Date(ms).toLocaleDateString('pt-BR');
+  const faixa = rs => rs.length ? rs.length + ' registro' + (rs.length > 1 ? 's' : '') + ', de ' + dd(Math.min(...rs.map(r => r.s))) + ' a ' + dd(Math.max(...rs.map(r => r.s))) : 'nenhum registro';
+  const ov = document.createElement('div'); ov.className = 'ovl'; ov.t0 = Date.now();
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="iT">
+    <h2 id="iT">Substituir os dados?</h2>
+    <p class="sub">O backup tem ${faixa(novo.recs)}.</p>
+    <p class="sub">O que está no app agora (${faixa(st.recs)}) será trocado pelo backup.</p>
+    <div class="acts"><button data-i="cancel">Cancelar</button><button class="ok" data-i="ok">Substituir</button></div></div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e2 => {
+    if (e2.target === ov) return ov.remove();
+    const b = e2.target.closest('button[data-i]'); if (!b) return;
+    ov.remove(); if (b.dataset.i !== 'ok') return;
+    const snap = snapshot();
+    try { localStorage.setItem(KEY + '.antes-importar', snap); } catch (_) {}   // cópia além do desfazer de 5 s
+    st = novo; ui.day = null; commit('Backup importado: ' + st.recs.length + ' registros', snap);
+  });
 });
 
 document.querySelector('nav.tabs').addEventListener('click', ev => {
@@ -814,24 +909,27 @@ document.getElementById('app').addEventListener('change', ev => {
     const v = parseDur(el.value);
     if (isNaN(v) || v > 168 * 60){ toast('Use horas como 24, 40 ou 44.'); return render(); }
     const snap = snapshot(); c.semanal = v;
-    return commit(v ? 'Carga semanal: ' + fmt(v).replace('h00', 'h') : 'Saldo dia a dia', snap);
+    return commit(v ? 'Carga semanal: ' + fmt(v).replace('h00', 'h') : 'Saldo dia a dia', snap, true);
   }
   if (el.id === 'salario'){
     const v = parseBRL(el.value);
     if (isNaN(v)){ toast('Use o valor como 12.000,00'); return render(); }
-    c.salario = Math.round(v * 100) / 100; save(); return render();
+    const snap = snapshot(); c.salario = Math.round(v * 100) / 100; return commit(v ? 'Salário salvo' : 'Salário apagado', snap, true);
   }
-  if (el.id === 'adn'){ c.adn = Math.max(0, Math.min(200, parseInt(el.value, 10) || 0)); save(); return render(); }
+  if (el.id === 'adn'){ c.adn = Math.max(0, Math.min(200, parseInt(el.value, 10) || 0)); save(); return renderSoon(); }
   if (el.id === 'tol'){ c.tol = Math.max(0, Math.min(60, parseInt(el.value, 10) || 0)); el.value = c.tol; return save(); }
   if (el.id === 'he1' || el.id === 'he2'){ c[el.id] = Math.max(0, parseInt(el.value, 10) || 0); el.value = c[el.id]; return save(); }
   if (el.id === 'ficta'){ c.ficta = el.checked; return save(); }
-  if (el.id === 'inicio'){ c.inicio = el.value; return save(); }
+  if (el.id === 'inicio'){ const snap = snapshot(); c.inicio = el.value; return commit(el.value ? 'Banco contado a partir de ' + el.value.split('-').reverse().join('/') : 'Banco desde o primeiro registro', snap, true); }
   if (el.id === 'nome'){ c.nome = el.value.trim(); return save(); }
 });
 
 // relógio e totais ao vivo (sem redesenhar se houver campo em uso)
+document.addEventListener('click', e => { const o = e.target; if (o.classList && o.classList.contains('ovl') && Date.now() - (o.t0 || 0) < 400) e.stopPropagation(); }, true);
+let lastTouch = 0;
+['touchstart', 'touchmove'].forEach(t => document.addEventListener(t, () => lastTouch = Date.now(), { passive: true }));
 setInterval(() => {
-  if (ui.tab !== 'dia' || document.querySelector('.ovl')) return;
+  if (ui.tab !== 'dia' || document.querySelector('.ovl') || Date.now() - lastTouch < 1500) return;   // não redesenha no meio de um toque ou rolagem
   const a = document.activeElement;
   if (a && a.closest && a.closest('#app') && /INPUT|SELECT/.test(a.tagName)) { const c = document.getElementById('clock'); if (c) c.textContent = hm(now()); return; }
   const y = window.scrollY; render(); window.scrollTo(0, y);

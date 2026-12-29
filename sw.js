@@ -1,5 +1,5 @@
 // Rede primeiro para a página (pega atualizações), cache primeiro para os demais arquivos.
-const CACHE = 'meuponto-v1';
+const CACHE = 'meuponto-v2';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -15,7 +15,7 @@ self.addEventListener('fetch', e => {
       const t = setTimeout(() => { if (!done) { done = true; resolve(fallback()); } }, 2500);
       fetch(req).then(r => {
         if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put('index.html', copy)); }
-        if (!done) { done = true; clearTimeout(t); resolve(r); }
+        if (!done) { done = true; clearTimeout(t); resolve(r.ok ? r : fallback().then(c => c || r)); }   // página de erro do servidor: usa a cópia salva
       }).catch(() => { if (!done) { done = true; clearTimeout(t); resolve(fallback()); } });
     }));
     return;

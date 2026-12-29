@@ -113,5 +113,13 @@ assert.strictEqual(C.shiftNight(D(4), TUR[1]), 420); assert.strictEqual(C.shiftN
 assert.strictEqual(C.valorHora({ salario: 12000, semanal: 1440 }), 100);
 assert.strictEqual(C.valorHora({ salario: 12000, semanal: 0, modo: 'escala' }), 0);
 assert.strictEqual(C.valorHora({ salario: 4400, semanal: 0, modo: 'fixa', sched: [0, 528, 528, 528, 528, 528, 0] }), 4400 / 220);
+// dia futuro com marcação e dia anterior ao início não descontam carga (achados da revisão)
+st.marks = { '2027-01-20': 'falta' }; assert.strictEqual(C.dayCalc(st, '2027-01-20', FIM, [], D(3)).exp, 0);
+st.marks = {}; const antes = [{ s: T('2027-01-01', 7), e: T('2027-01-01', 19) }];
+assert.strictEqual(C.dayCalc(st, '2027-01-01', FIM, antes, D(3)).has, false);
+// semana do início começando na quarta: só 4 dias de carga
+st.cfg.inicio = D(6); near(C.cargaSemana(st, D(3)), 1440 * 4 / 7); st.cfg.inicio = D(3);
+// semana exata não mostra "−0h00"
+assert.strictEqual(C.fmt(-0.4, true), '0h00'); assert.strictEqual(C.fmt(-1e-13, true), '0h00'); assert.strictEqual(C.fmt(-0.6, true), '−0h01');
 
 console.log('Todos os testes de cálculo passaram.');
