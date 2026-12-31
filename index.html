@@ -191,8 +191,7 @@ function dayCalc(st, k, now, recs, k0){
     const e = recEnd(r, now), m = (e - r.s) / MIN;
     if (r.t === 's') sob += m; else { worked += m; night += nightMin(r.s, e); }
   }
-  const ficta = c.ficta ? night / 7 : 0;          // 52min30s noturnos valem 1h → +1/7
-  worked += ficta;
+  const ficta = c.ficta ? night / 7 : 0;          // 52min30s noturnos valem 1h → +1/7; só entra no adicional, não no saldo (a pessoa pediu: a hora está dentro do turno)
   const wd = wday(k);
   // com carga semanal só contam dias entre o início do banco e hoje (dia futuro ou anterior não desconta carga)
   const dentro = !!k0 && k0 <= k && k <= dkey(now);
@@ -426,7 +425,7 @@ function viewDia(){
   if (isHE() && d.he2 > 0.5) ex.push('HE ' + st.cfg.he2 + '%: ' + fmt(d.he2));
   let wk = null;
   if (sem){ const k1 = addDays(ui.day, -wday(ui.day)); wk = { worked: rangeCalc(st, k1, addDays(k1, 6), t).worked, carga: cargaSemana(st, k1) }; }
-  if (d.night > 0.5) ex.push('Noturno: ' + fmt(d.night) + (st.cfg.ficta ? ' (+' + fmt(d.ficta) + ' hora ficta)' : ''));
+  if (d.night > 0.5) ex.push('Noturno: ' + fmt(d.night) + (st.cfg.ficta ? ' (+' + fmt(d.ficta) + ' hora ficta no adicional)' : ''));
   if (d.sob > 0.5) ex.push('Sobreaviso: ' + fmt(d.sob));
   return `<h1>Meu Ponto</h1>
   <section class="card">
@@ -470,7 +469,7 @@ function rangeLabel(k1, k2){
   return f(k1) + ' a ' + f(k2) + '/' + kdate(k2).getFullYear();
 }
 function summaryLines(r){
-  const c = st.cfg, vh = valorHora(c), L = [[c.ficta ? 'Trabalhado (com hora ficta)' : 'Trabalhado', fmt(r.worked)], [c.semanal > 0 ? 'Carga do período' : 'Previsto', fmt(r.exp)]];
+  const c = st.cfg, vh = valorHora(c), L = [['Trabalhado', fmt(r.worked)], [c.semanal > 0 ? 'Carga do período' : 'Previsto', fmt(r.exp)]];
   if (isHE()) L.push(['Hora extra ' + c.he1 + '%', fmt(r.he1)], ['Hora extra ' + c.he2 + '% (dom./feriado)', fmt(r.he2)]);
   L.push(['Horas noturnas (22h–5h)', fmt(r.night) + (c.ficta ? ' · ficta +' + fmt(r.ficta) : '')]);
   if (r.sob > 0.5) L.push(['Sobreaviso', fmt(r.sob) + ' · equivale a ' + fmt(r.sob / 3)]);
@@ -530,7 +529,7 @@ function viewCfg(){
     <div><label class="f" for="adn">Adicional noturno (%)</label><input id="adn" type="number" inputmode="numeric" value="${c.adn}"></div></div>
     <p class="hint">${vh ? 'Valor da hora: <b>' + brl(vh) + '</b> (salário ÷ ' + fmt((c.semanal || c.sched.reduce((a, b) => a + b, 0)) * 5).replace('h00', 'h') + ' por mês = carga semanal × 5). O adicional noturno aparece no Relatório e na escala.'
       : c.salario > 0 ? 'Preencha a carga horária semanal para o app calcular o valor da hora.' : 'Opcional. Com o salário, o app calcula o valor da hora e o adicional noturno' + (isHE() ? ' e o valor das horas extras' : '') + '. Fica só neste aparelho.'}</p>
-    <label class="chk"><input type="checkbox" id="ficta" ${c.ficta ? 'checked' : ''}> Aplicar hora ficta noturna (52min30s = 1h), no saldo e no adicional</label>
+    <label class="chk"><input type="checkbox" id="ficta" ${c.ficta ? 'checked' : ''}> Aplicar hora ficta noturna (52min30s = 1h) no adicional noturno; não entra no saldo</label>
   </section>
   <section class="card">
     <b>Outros</b>
@@ -553,7 +552,7 @@ function viewCfg(){
     <p><b>Valor da hora</b> = salário ÷ (carga semanal × 5), como na CLT (24h → 120h por mês). <b>Adicional noturno</b> = horas entre 22h e 5h × valor da hora × percentual (CLT: 20%; confira o seu contrato ou convenção).</p>
     <p><b>Plantão que vira a noite</b> conta no dia em que começou, tanto o trabalhado quanto o previsto na escala.</p>
     <p><b>Escala</b>: o previsto do dia é a soma dos plantões do calendário. “Tirar só deste dia” vale para uma troca; “Parar de repetir” encerra o plantão semanal dali em diante.</p>
-    <p><b>Noturno</b>: horas entre 22h e 5h. Com hora ficta, cada 52min30s noturnos contam 1h (+1/7).</p>
+    <p><b>Noturno</b>: horas entre 22h e 5h. Com hora ficta, cada 52min30s noturnos contam 1h (+1/7) só para o valor do adicional noturno; o trabalhado e o saldo usam o tempo real.</p>
     <p><b>Sobreaviso</b> não entra no banco. O “equivale a” mostra 1/3 das horas, como na CLT.</p>
     <p>É um controle pessoal, sem valor de registro oficial.</p>
   </details>`;

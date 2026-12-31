@@ -26,8 +26,8 @@ st.recs = [{ s: T(SEG, 8), e: T(SEG, 15, 49) }]; assert.strictEqual(day(st, SEG)
 st.recs = [{ s: T(SAB, 19), e: T(DOM, 7) }];
 d = day(st, SAB); assert.strictEqual(d.worked, 720); assert.strictEqual(d.night, 420); assert.strictEqual(d.he1, 720);
 assert.strictEqual(day(st, DOM).has, false);
-// com hora ficta: 420 min noturnos valem 480 → +60
-st.cfg.ficta = true; d = day(st, SAB); assert.strictEqual(d.worked, 780); assert.strictEqual(d.ficta, 60); st.cfg.ficta = false;
+// com hora ficta: 420 min noturnos valem 480 → +60, só para o adicional; trabalhado e saldo seguem o tempo real
+st.cfg.ficta = true; d = day(st, SAB); assert.strictEqual(d.worked, 720); assert.strictEqual(d.ficta, 60); st.cfg.ficta = false;
 
 // 5. plantão de domingo 7h–19h → 100%
 st.recs = [{ s: T(DOM, 7), e: T(DOM, 19) }];
