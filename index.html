@@ -104,6 +104,11 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:24px;height:24px}
 .cd{min-height:56px;border-radius:8px;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;touch-action:manipulation}
 .cd span{font-size:13px}
 .cd.hoje{outline:2px solid var(--pri);outline-offset:-2px}
+.cd.sel{background:var(--pri);color:var(--pri-tx)}
+.pt{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pri);margin:2px 1px 0}
+.cd i.pt{padding:0;line-height:0;border-radius:50%}
+.pt.s{background:none;box-shadow:inset 0 0 0 1.5px var(--warn)}
+.cd.sel .pt{background:var(--pri-tx)}.cd.sel .pt.s{background:none;box-shadow:inset 0 0 0 1.5px var(--pri-tx)}
 .cd i,.dot{font-style:normal;color:#fff;font-weight:700;border-radius:5px}
 .cd i{font-size:11.5px;line-height:16px;padding:0 5px}
 .dot{display:inline-block;font-size:12px;padding:1px 6px;margin-right:6px}
@@ -436,7 +441,7 @@ function viewDia(){
     <div class="banco"><span>${isHE() ? 'Saldo de horas' : 'Banco de horas'}</span><b class="${sgn(b)}">${fmt(b, true)}</b></div>
   </section>
   <section class="card">
-    <div class="nav"><button class="arr" data-act="prevday" aria-label="Dia anterior">‹</button><div class="lbl dpick"><span>${dlabel(ui.day)} ▾</span><input type="date" id="dayPick" value="${ui.day}" aria-label="Escolher data"></div><button class="arr" data-act="nextday" aria-label="Próximo dia">›</button></div>
+    <div class="nav"><button class="arr" data-act="prevday" aria-label="Dia anterior">‹</button><button class="lbl dpick" data-act="daypick" aria-label="Escolher data: ${dlabel(ui.day)}">${dlabel(ui.day)} ▾</button><button class="arr" data-act="nextday" aria-label="Próximo dia">›</button></div>
     ${ui.day !== dkey(t) ? '<div class="esc"><button class="lnk" data-act="today">Voltar para hoje</button></div>' : ''}
     ${st.cfg.modo === 'escala' ? `<div class="esc">${(es => es.length ? 'Escala: ' + es.map(({ t }) => esc(t.nome) + ' ' + t.ini + '–' + t.fim).join(' + ') : 'Sem plantão na escala')(escalaDia(st, ui.day))}</div>` : ''}
     <div class="trio">
@@ -695,6 +700,48 @@ function openTurnoSheet(t){
     const snap = snapshot(), obj = { id: t.id || uid(), nome, ini: i, fim: f };
     if (isNew) st.turnos.push(obj); else st.turnos = st.turnos.map(x => x.id === t.id ? obj : x);
     ov.remove(); commit(isNew ? 'Turno criado' : 'Turno alterado', snap);
+  });
+}
+
+// Calendário para escolher o dia, com ponto nos dias que têm registro (plantão que vira a noite marca o dia em que começou)
+function openDayPicker(){
+  const trab = new Set(), sob = new Set();
+  st.recs.forEach(r => (r.t === 's' ? sob : trab).add(dkey(r.s)));
+  let ref = kdate(ui.day); ref = new Date(ref.getFullYear(), ref.getMonth(), 1);
+  const ov = document.createElement('div'); ov.className = 'ovl'; ov.t0 = Date.now();
+  ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="dpT">
+    <div class="nav"><button class="arr" data-d="-1" aria-label="Mês anterior">‹</button><div class="lbl" id="dpT"></div><button class="arr" data-d="1" aria-label="Próximo mês">›</button></div>
+    <div class="cal" id="dpCal"></div>
+    <p class="hint" style="text-align:center;margin-top:8px"><span class="pt"></span> trabalho &nbsp; <span class="pt s"></span> sobreaviso</p>
+    <div class="acts"><button data-d="x">Fechar</button><button class="ok" data-d="hoje">Hoje</button></div></div>`;
+  document.body.appendChild(ov);
+  const cal = ov.querySelector('#dpCal'), hoje = dkey(now());
+  const draw = () => {
+    const y = ref.getFullYear(), m = ref.getMonth(), nd = new Date(y, m + 1, 0).getDate();
+    ov.querySelector('#dpT').textContent = ref.toLocaleDateString('pt-BR', { month:'long', year:'numeric' });
+    let h = ['D','S','T','Q','Q','S','S'].map(x => `<b>${x}</b>`).join('') + '<div></div>'.repeat(ref.getDay());
+    for (let d = 1; d <= nd; d++){
+      const k = dkey(new Date(y, m, d).getTime()), w = trab.has(k), sb = sob.has(k);
+      h += `<button class="cd${k === ui.day ? ' sel' : ''}${k === hoje ? ' hoje' : ''}" data-k="${k}" aria-label="${dlabel(k)}${w ? ', com trabalho' : ''}${sb ? ', com sobreaviso' : ''}"><span>${d}</span><span>${w ? '<i class="pt"></i>' : ''}${sb ? '<i class="pt s"></i>' : ''}</span></button>`;
+    }
+    cal.innerHTML = h;
+  };
+  const mes = dir => { ref = new Date(ref.getFullYear(), ref.getMonth() + dir, 1); draw(); };
+  const pick = k => { ov.remove(); ui.day = k; render(); };
+  draw();
+  let sw = null, swAt = 0;   // arrastar para os lados troca o mês
+  cal.addEventListener('touchstart', e => { sw = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  cal.addEventListener('touchend', e => { if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; sw = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5){ swAt = Date.now(); mes(dx < 0 ? 1 : -1); } }, { passive: true });
+  ov.addEventListener('click', ev => {
+    if (ev.target === ov) return ov.remove();
+    if (Date.now() - swAt < 500) return;
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.k) return pick(b.dataset.k);
+    const d = b.dataset.d;
+    if (d === 'x') return ov.remove();
+    if (d === 'hoje') return pick(hoje);
+    if (d) mes(+d);
   });
 }
 
@@ -1004,6 +1051,7 @@ document.getElementById('app').addEventListener('click', ev => {
   else if (a === 'prevday'){ ui.day = addDays(ui.day, -1); render(); }
   else if (a === 'nextday'){ ui.day = addDays(ui.day, 1); render(); }
   else if (a === 'today'){ ui.day = dkey(now()); render(); }
+  else if (a === 'daypick') openDayPicker();
   else if (a === 'add') openSheet(null);
   else if (a === 'foto') openFoto(el.dataset.id, el.dataset.w);
   else if (a === 'edit'){ const r = st.recs.find(x => x.id === el.dataset.id); if (r) openSheet(r); }
@@ -1033,7 +1081,6 @@ document.getElementById('app').addEventListener('change', ev => {
     return commit('Dia marcado como “' + MARKS[el.value] + '”', snap);
   }
   if (el.id === 'p1' || el.id === 'p2'){ ui[el.id] = el.value; return render(); }
-  if (el.id === 'dayPick'){ if (/^\d{4}-\d{2}-\d{2}$/.test(el.value)){ ui.day = el.value; el.blur(); render(); } return; }
   if (el.dataset.sched != null){
     const v = parseDur(el.value);
     if (isNaN(v) || v < 0 || v > 1440){ toast('Use horas como 8, 8:30 ou 12.'); el.value = c.sched[el.dataset.sched] ? fmt(c.sched[el.dataset.sched]).replace('h', ':') : '0'; return; }
